@@ -1,6 +1,8 @@
-import { useMemo } from 'react'
+import { useId, useMemo, useState } from 'react'
 import type { Dataset, Relation, Skill } from './data'
 import { relationLabel, skillShortName } from './data'
+import { useFeatures } from '../../features'
+import { graphHeight, graphLabel, graphWidth } from '../../graphLayout'
 
 interface GraphViewProps {
   dataset: Dataset
@@ -9,14 +11,15 @@ interface GraphViewProps {
   depth: 1 | 2
   onSelectSkill: (id: string) => void
   onSelectRelation: (id: string) => void
+  highlighted?: string[]
 }
 
-function getVisible(dataset: Dataset, selectedSkillId: string, depth: 1 | 2) {
+function getVisible(dataset: Dataset, selectedSkillId: string, depth: 1 | 2, enhanced: boolean) {
   const maxNodes = depth === 1 ? 11 : 17
   if (dataset.relations.length === 0) {
     const selected = dataset.skills.find(skill => skill.id === selectedSkillId)
     const skills = selected ? [selected, ...dataset.skills.filter(skill => skill.id !== selectedSkillId)] : dataset.skills
-    return { skills: skills.slice(0, maxNodes), relations: [] }
+    return { skills: skills.slice(0, enhanced ? 1 : maxNodes), relations: [] }
   }
   const levels = new Map([[selectedSkillId, 0]])
   let frontier = [selectedSkillId]
@@ -82,11 +85,17 @@ export function GraphView({
   depth,
   onSelectSkill,
   onSelectRelation,
+  highlighted,
 }: GraphViewProps) {
-  const visible = useMemo(
-    () => getVisible(dataset, selectedSkillId, depth),
-    [dataset, selectedSkillId, depth],
-  )
+  const { enhancedGraphView } = useFeatures()
+  const [hover, setHover] = useState<Relation | null>(null)
+  const arrowId = useId()
+  const visible = useMemo(() => {
+    const nearby = getVisible(dataset, selectedSkillId, depth === 2 ? 2 : 1, enhancedGraphView)
+    if (!highlighted?.length) return nearby
+    const ids = new Set([...nearby.skills.map(skill => skill.id), ...highlighted])
+    return { skills: dataset.skills.filter(skill => ids.has(skill.id)), relations: dataset.relations.filter(relation => ids.has(relation.source) && ids.has(relation.target)) }
+  }, [dataset, selectedSkillId, depth, enhancedGraphView, highlighted])
   const byId = useMemo(() => new Map(dataset.skills.map((skill) => [skill.id, skill])), [dataset])
   const parallelOffsets = useMemo(() => {
     const pairs = new Map<string, Relation[]>()
@@ -121,16 +130,17 @@ export function GraphView({
     return map
   }, [visible.skills, selectedSkillId])
 
-  return (
+  const graph = (
     <svg
-      className={`graph-svg ${depth === 2 ? 'is-expanded' : ''}`}
-      viewBox="0 0 680 460"
+      className={`graph-svg ${depth === 2 ? 'is-expanded' : ''}${enhancedGraphView ? ' is-enhanced' : ''}`}
+      data-focus-skill={enhancedGraphView ? selectedSkillId : undefined}
+      viewBox={`0 0 ${graphWidth} ${graphHeight}`}
       role="group"
       aria-label={`技能关系图，当前技能：${byId.get(selectedSkillId)?.name ?? selectedSkillId}`}
     >
       <defs>
         <marker
-          id="arrow-compose"
+          id={arrowId}
           markerWidth="8"
           markerHeight="8"
           refX="6"
@@ -154,18 +164,24 @@ export function GraphView({
           relation.source === selectedSkillId ? 18 : 13,
           relation.target === selectedSkillId ? 19 : 14,
         )
-        const selected = selectedRelationId === relation.id
+        const selected = selectedRelationId === relation.id || Boolean(highlighted?.includes(relation.source) && highlighted.includes(relation.target))
+        const hoveredEdge = enhancedGraphView && hover === relation
+        const showFlow = enhancedGraphView && (hoveredEdge || selectedRelationId === relation.id)
         const secondary = relation.source !== selectedSkillId && relation.target !== selectedSkillId
-        const marker = relation.type === 'compose_with' ? 'url(#arrow-compose)' : undefined
+        const marker = relation.type === 'compose_with' ? `url(#${arrowId})` : undefined
         const activate = () => onSelectRelation(relation.id)
         return (
           <g
             key={relation.id}
-            className={`graph-edge ${relation.type} ${(lane?.count ?? 0) > 1 ? 'is-parallel' : ''} ${secondary ? 'is-secondary' : ''} ${selected ? 'is-selected' : ''}`}
+            className={`graph-edge ${relation.type} ${(lane?.count ?? 0) > 1 ? 'is-parallel' : ''} ${secondary ? 'is-secondary' : ''} ${selected ? 'is-selected' : ''}${hoveredEdge ? ' is-hovered' : ''}`}
             role="button"
             tabIndex={0}
             aria-label={`${byId.get(relation.source)?.name} ${relationLabel(relation.type)} ${byId.get(relation.target)?.name}`}
             onClick={activate}
+            onMouseEnter={enhancedGraphView ? () => setHover(relation) : undefined}
+            onMouseLeave={enhancedGraphView ? () => setHover(null) : undefined}
+            onFocus={enhancedGraphView ? () => setHover(relation) : undefined}
+            onBlur={enhancedGraphView ? () => setHover(null) : undefined}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {
                 event.preventDefault()
@@ -174,6 +190,7 @@ export function GraphView({
             }}
           >
             <line {...edge} className="edge-line" markerEnd={marker} />
+            {showFlow && <line {...edge} className={`edge-flow ${relation.type}`} />}
             <line {...edge} className="edge-hit" />
           </g>
         )
@@ -182,13 +199,13 @@ export function GraphView({
         const position = positions.get(skill.id)
         if (!position) return null
         const active = skill.id === selectedSkillId
-        const lines = labelLines(skill)
+        const lines = enhancedGraphView ? graphLabel(skill) : labelLines(skill)
         const labelAbove = position.y < 223
         const activate = () => onSelectSkill(skill.id)
         return (
           <g
             key={skill.id}
-            className={`graph-node ${active ? 'is-active' : ''}`}
+            className={`graph-node ${active ? 'is-active' : ''}${highlighted?.includes(skill.id) ? ' is-located' : ''}`}
             transform={`translate(${position.x}, ${position.y})`}
             role="button"
             tabIndex={0}
@@ -203,16 +220,17 @@ export function GraphView({
           >
             <circle r="18" className="node-hit" />
             {active && <circle r="17" className="node-halo" />}
+            {active && enhancedGraphView && <circle key={selectedSkillId} r="14" className="node-ripple" />}
             <circle r={active ? 12 : 8} className="node-circle" />
             {active && <circle r="3" className="node-core" />}
             {!active && (
               <text
                 textAnchor="middle"
-                y={labelAbove ? -20 - (lines.length - 1) * 16 : 25}
+                y={labelAbove ? -22 - (lines.length - 1) * 18 : 26}
                 className="node-label"
               >
                 {lines.map((line, index) => (
-                  <tspan key={index} x="0" dy={index === 0 ? 0 : 16}>
+                  <tspan key={index} x="0" dy={index === 0 ? 0 : 18}>
                     {line}
                   </tspan>
                 ))}
@@ -223,4 +241,18 @@ export function GraphView({
       })}
     </svg>
   )
+  if (!enhancedGraphView) return graph
+  const hovered = visible.relations.includes(hover as Relation) ? hover : null
+  const empty = !visible.relations.length
+  return <div className="graph-viewport">
+    {graph}
+    {(hovered || empty) && <div className="graph-viewport-caption" role="status">
+      {hovered ? <span className="graph-hover-bar">
+        <span className={`graph-hover-badge is-${hovered.type}`}>{relationLabel(hovered.type)}</span>
+        <strong className="graph-hover-pair">{byId.get(hovered.source)?.name} → {byId.get(hovered.target)?.name}</strong>
+        {hovered.contexts[0]?.scenario && <span className="graph-hover-scenario">{hovered.contexts[0].scenario}</span>}
+      </span>
+        : <span className="graph-hover-bar">当前技能暂无关联关系</span>}
+    </div>}
+  </div>
 }

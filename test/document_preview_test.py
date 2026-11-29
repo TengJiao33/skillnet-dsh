@@ -7,6 +7,8 @@ import sys
 import unittest
 
 from docx import Document
+from pptx import Presentation
+from zipfile import ZIP_DEFLATED, ZipFile
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,8 +38,8 @@ def pdf_with_text(text):
 
 
 class DocumentPreviewTests(unittest.TestCase):
-    def preview(self, name, data):
-        request = {"action": "document-preview", "name": name, "data": base64.b64encode(data).decode()}
+    def preview(self, name, data, **options):
+        request = {"action": "document-preview", "name": name, "data": base64.b64encode(data).decode(), **options}
         result = subprocess.run([sys.executable, "-X", "utf8", "-B", str(ROOT / "python/worker.py")],
                                 input=json.dumps(request), text=True, encoding="utf-8",
                                 capture_output=True, timeout=30)
@@ -71,6 +73,21 @@ class DocumentPreviewTests(unittest.TestCase):
         self.assertFalse(self.preview("broken.docx", b"fake")["ok"])
         self.assertFalse(self.preview("broken.txt", b"\x00a")["ok"])
         self.assertFalse(self.preview("broken.pdf", b"fake")["ok"])
+
+    def test_pptx_extracts_slide_text_and_respects_flag_and_expansion_limit(self):
+        presentation = Presentation()
+        presentation.slides.add_slide(presentation.slide_layouts[0]).shapes.title.text = "季度总结"
+        encoded = BytesIO()
+        presentation.save(encoded)
+        ppt = self.preview("slides.pptx", encoded.getvalue())
+        self.assertTrue(ppt["ok"], ppt.get("error"))
+        self.assertIn("季度总结", ppt["data"]["content"])
+        self.assertFalse(self.preview("slides.pptx", encoded.getvalue(), remoteEvaluateAndCreateExtras=False)["ok"])
+        self.assertFalse(self.preview("broken.pptx", b"fake")["ok"])
+        expanded = BytesIO()
+        with ZipFile(expanded, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("ppt/presentation.xml", b"a" * (32 * 1024 * 1024 + 1))
+        self.assertIn("展开后过大", self.preview("expanded.pptx", expanded.getvalue())["error"]["message"])
 
 
 if __name__ == "__main__":

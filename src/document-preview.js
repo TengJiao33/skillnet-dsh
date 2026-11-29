@@ -3,12 +3,13 @@ import { extname } from 'node:path';
 const maxUpload = 4 * 1024 * 1024;
 const maxText = 50_000;
 
-export function previewDocument(request, backend, signal) {
+export function previewDocument(request, backend, signal, extras = true) {
   const { name, data } = request;
   if (typeof name !== 'string' || [...name].length > 255) throw new Error('请选择有效的文档。');
   const ext = extname(name).toLowerCase();
-  if (!['.md', '.txt', '.docx', '.pdf'].includes(ext)) throw new Error('支持 Markdown、TXT、Word（.docx）和 PDF。');
-  if (ext === '.docx' || ext === '.pdf') return backend({ action: 'document-preview', name, data }, signal);
+  const formats = ['.md', '.txt', '.docx', '.pdf', ...(extras ? ['.pptx'] : [])];
+  if (!formats.includes(ext)) throw new Error(extras ? '支持 Markdown、TXT、Word、PPT 和 PDF。' : '支持 Markdown、TXT、Word（.docx）和 PDF。');
+  if (['.docx', '.pdf', '.pptx'].includes(ext)) return backend({ action: 'document-preview', name, data }, signal);
   signal?.throwIfAborted();
   if (typeof data !== 'string' || !data || data.length > 4 * Math.ceil(maxUpload / 3)) throw new Error('文档须在 4 MB 以内。');
   if (data.length % 4 || /[^A-Za-z0-9+/=]/.test(data) || !/^[A-Za-z0-9+/]*={0,2}$/.test(data)) throw new Error('无法读取上传的文档。');

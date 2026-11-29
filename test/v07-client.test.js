@@ -1,0 +1,250 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { build } from 'esbuild';
+
+async function component(file) {
+  const client = fileURLToPath(new URL('../client/', import.meta.url));
+  const { outputFiles } = await build({
+    stdin: { contents: `export * from './${file}'; export { loadFeatures } from './features';`, resolveDir: client },
+    bundle: true, write: false, platform: 'node', format: 'cjs', external: ['react', 'react-dom'],
+  });
+  const module = { exports: {} };
+  new Function('require', 'module', 'exports', outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
+  return module.exports;
+}
+
+test('M1 stays quiet on clean scans and exposes escaped finding locations and focused lines', async () => {
+  const { InjectionDetails, PackageSource } = await component('InjectionDetails.tsx');
+  const render = props => renderToStaticMarkup(createElement(InjectionDetails, props));
+  assert.equal(render({ scan: { clean: true, count: 0, complete: true } }), '');
+  assert.equal(render({ scan: { complete: false } }), '');
+  const html = render({ onLocate() {}, scan: { count: 1, findings: [
+    { file: 'scripts/fixture.py', line: 3, rule_id: 'SN-INJ-007', message_zh: '脚本读取配置', excerpt: '<fixture>' },
+  ] } });
+  assert.match(html, /<button[^>]*>scripts\/fixture.py:3<\/button>/);
+  assert.match(html, /&lt;fixture&gt;/);
+  const source = renderToStaticMarkup(createElement(PackageSource, { source: 'first\nsecond', file: 'SKILL.md', line: 2 }));
+  assert.match(source, /is-highlighted[^>]*><span[^>]*>2<\/span>second/);
+});
+
+test('M2 renders profile evidence and warnings and hides both additions for clean or disabled state', async t => {
+  const { ValidationDetails } = await component('ProfileDetails.tsx');
+  const warning = renderToStaticMarkup(createElement(ValidationDetails, { value: { valid: true, errors: [], warnings: ['描述超过 500 字符'] } }));
+  assert.match(warning, /结构提示（1）/);
+  assert.match(warning, /描述超过 500 字符/);
+  assert.equal(renderToStaticMarkup(createElement(ValidationDetails, { value: { valid: true, errors: [], warnings: [] } })), '');
+  const { SkillInspector, loadFeatures } = await component('upstream/src/Inspectors.tsx');
+  const skill = { id: 'demo', name: 'demo', source: 'first\nsecond', profile: { scenarios: [
+    { name: '归档报告', before: [{ text: '已有草稿', evidence: [{ line: 1 }] }], after: [{ text: '待复核报告', evidence: [{ line: 2 }] }] },
+  ] } };
+  const view = () => renderToStaticMarkup(createElement(SkillInspector, { skill, dataset: { skills: [skill] }, related: [], onFocus() {} }));
+  assert.match(view(), /使用场景[\s\S]*归档报告[\s\S]*已有草稿[\s\S]*>L1<[\s\S]*待复核报告[\s\S]*>L2</);
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ok: true, data: { profileScenariosAndValidation: false } }));
+  await loadFeatures();
+  assert.doesNotMatch(view(), /归档报告|结构提示/);
+});
+
+test('M3 waits for confirmation before starting a staged model assessment', async () => {
+  const { PreviewEvaluation } = await component('PreviewEvaluation.tsx');
+  const props = { previewId: 'fixture', target: {}, draft: true, renderReport: () => null };
+  const idle = renderToStaticMarkup(createElement(PreviewEvaluation, props));
+  assert.match(idle, /评估草稿/);
+  assert.doesNotMatch(idle, /开始评估/);
+  const confirm = renderToStaticMarkup(createElement(PreviewEvaluation, { ...props, confirmInitially: true }));
+  assert.match(confirm, /评估会调用所选模型[\s\S]*开始评估[\s\S]*返回/);
+});
+
+test('M4 displays only available results and removes diagnostic controls when disabled', async t => {
+  const { DiagnosticResults } = await component('SettingsDiagnostics.tsx');
+  assert.equal(renderToStaticMarkup(createElement(DiagnosticResults, { results: {} })), '');
+  assert.match(renderToStaticMarkup(createElement(DiagnosticResults, { results: {
+    catalog: { ok: true, ms: 31 }, github: { ok: true, limit: 60, remaining: 12, authenticated: false },
+  } })), /目录服务正常（31 ms） · GitHub 匿名配额 12 \/ 60/);
+  const { Settings, loadFeatures } = await component('Settings.tsx');
+  const html = () => renderToStaticMarkup(createElement(Settings, { active: true }));
+  assert.match(html(), /检查网络与配额/);
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ok: true, data: { settingsDiagnostics: false } }));
+  await loadFeatures();
+  assert.doesNotMatch(html(), /检查网络与配额|测试连接/);
+});
+
+test('M5 wraps CJK labels, bounds zoom and groups up to 60 skills with isolated skills last', async () => {
+  const { graphLabel, zoomGraph, initialViewport, allGraphLayout } = await component('graphLayout.ts');
+  const label = graphLabel({ name: '用于自动整理各部门季度报告并生成分析摘要的技能' });
+  assert.equal(label.length, 2);
+  assert.ok(label[0].length <= 9 && label[1].endsWith('…'));
+  assert.equal(zoomGraph(initialViewport, 20, { x: 30, y: 0 }).scale, 2.2);
+  assert.equal(zoomGraph(initialViewport, 0.1, { x: 0, y: 0 }).scale, 0.6);
+  const skills = Array.from({ length: 75 }, (_, index) => ({ id: String(index) }));
+  const result = allGraphLayout({ skills, relations: [{ source: '4', target: '5' }, { source: '0', target: '1' }] }, '5');
+  assert.deepEqual(result.skills.slice(0, 4).map(skill => skill.id), ['5', '4', '0', '1']);
+  assert.equal(result.positions.size, 60);
+  assert.ok(result.positions.get('2').y > result.isolationLabelY);
+});
+
+test('M5 describes an empty relation graph and restores the original view when disabled', async t => {
+  const { GraphView, loadFeatures } = await component('upstream/src/GraphView.tsx');
+  const skills = [{ id: 'main', name: 'main' }, { id: 'other', name: 'other' }];
+  const view = () => renderToStaticMarkup(createElement(GraphView, { dataset: { skills, relations: [] }, depth: 1, selectedSkillId: 'main' }));
+  assert.match(view(), /当前技能暂无关联关系/);
+  assert.doesNotMatch(view(), /查看技能：other/);
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ok: true, data: { enhancedGraphView: false } }));
+  await loadFeatures();
+  assert.doesNotMatch(view(), /当前技能暂无关联关系|graph-viewport-actions/);
+  assert.match(view(), /查看技能：other/);
+});
+
+test('M6 adds the full path tooltip and semantic text styling only when enabled', async t => {
+  const { SkillPath, EvaluationLevel, loadFeatures } = await component('WorkbenchPolish.tsx');
+  const path = () => renderToStaticMarkup(createElement(SkillPath, { path: '/example/skills/fixture/SKILL.md' }));
+  const level = () => renderToStaticMarkup(createElement(EvaluationLevel, { value: { level: 'Poor' } }));
+  assert.match(path(), /title="\/example\/skills\/fixture\/SKILL.md".*复制路径/);
+  assert.match(level(), /data-level="Poor">较弱/);
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ok: true, data: { workbenchPolish: false } }));
+  await loadFeatures();
+  assert.doesNotMatch(path(), /title=|复制路径/);
+  assert.equal(level(), '<span>较弱</span>');
+});
+
+test('M7 renders text markdown while escaping raw HTML and unsafe URL schemes', async () => {
+  const { MarkdownPreview } = await component('MarkdownPreview.tsx');
+  const html = renderToStaticMarkup(createElement(MarkdownPreview, { source: [
+    '---', 'name: fixture', '---', '# Report', '', '- **Review**', '',
+    '<script>window.fixture()</script><img onerror="fixture()">',
+    '[Read](https://example.com/read) [Bad](javascript:fixture)',
+  ].join('\n') }));
+  assert.match(html, /<h2>Report<\/h2>.*<li><strong>Review<\/strong><\/li>/);
+  assert.match(html, /&lt;script&gt;.*&lt;img/);
+  assert.match(html, /href="https:\/\/example.com\/read"[^>]+rel="noreferrer"/);
+  assert.doesNotMatch(html, /<script|<img|href="javascript:|name: fixture/);
+});
+
+test('M7 bounds repository repetition and computes line edits with surrounding context', async () => {
+  const { starLabel, foldRepositories } = await component('catalogPresentation.ts');
+  const skills = ['a/x/one', 'a/x/two', 'a/X/three', 'b/y/other'].map(path => ({ skill_url: 'https://github.com/' + path }));
+  assert.deepEqual(foldRepositories(skills, new Set()).visible, [skills[0], skills[1], skills[3]]);
+  assert.deepEqual(foldRepositories(skills, new Set(['a/x'])).visible, skills);
+  assert.equal(starLabel(372974), '373k');
+  assert.equal(starLabel(1200), '1.2k');
+  assert.equal(starLabel(800), '800');
+  const { lineDiff, diffContext } = await component('DiffView.tsx');
+  const before = Array.from({ length: 14 }, (_, i) => i.toString());
+  const after = [...before]; after.splice(6, 1, 'six', 'added');
+  const lines = lineDiff(before.join('\n'), after.join('\n'));
+  assert.deepEqual(lines.filter(line => line.kind !== 'same'), [
+    { kind: 'remove', text: '6', before: 7 }, { kind: 'add', text: 'six', after: 7 }, { kind: 'add', text: 'added', after: 8 },
+  ]);
+  assert.deepEqual([...diffContext(lines)], [3, 4, 5, 6, 7, 8, 9, 10, 11]);
+});
+
+test('M8 accepts the native settled tool block, displays route states, and falls back on malformed output', async () => {
+  const { ChatToolView, readToolView } = await component('chatIntegration.tsx');
+  const props = { tool: 'skillnet_route', context: {}, css: '', sessionId: 'session-fixture' };
+  const block = result => ({ kind: 'tool-call', content: [{ type: 'text', text: JSON.stringify(result) }] });
+  assert.equal(readToolView(props.tool, { phase: 'preparing' }).loading, true);
+  assert.equal(readToolView(props.tool, { block: { argsRaw: '{}' } }).loading, true);
+  for (const [status, summary] of [['recommended', /推荐 1 项/], ['loaded', /已加载 1 项/], ['blocked', /1 项受阻/], ['needs_library', /请选择技能库/]]) {
+    const value = { status, library: { id: 'lib', name: '测试库' }, resumeId: 'fixture', skills: [{ skill_id: 'demo', name: 'demo' }],
+      blocked: status === 'blocked' ? [{ skillId: 'demo', canInstallToPersonal: true }] : [] };
+    const html = renderToStaticMarkup(createElement(ChatToolView, { ...props, phase: 'started', block: block(value) }));
+    assert.match(html, summary);
+    if (status === 'blocked') assert.match(html, /安装到个人库/);
+    if (status === 'recommended') assert.match(html, /继续执行/);
+  }
+  const invalid = renderToStaticMarkup(createElement(ChatToolView, { ...props, block: block({ nonsense: true }) }));
+  assert.match(invalid, /无法读取结果/);
+  assert.match(invalid, /查看原始数据/);
+});
+
+test('M9 keeps the selected order, bounds multi-select, and only highlights supplied graph nodes', async () => {
+  const { pickGraphSkill } = await component('GraphCompose.tsx');
+  const original = ['a', 'b', 'c', 'd', 'e'];
+  assert.deepEqual(pickGraphSkill(original, 'f'), original);
+  assert.deepEqual(pickGraphSkill(original, 'b'), ['a', 'c', 'd', 'e']);
+  assert.deepEqual(pickGraphSkill(['b'], 'a'), ['b', 'a']);
+  const { GraphView } = await component('upstream/src/GraphView.tsx');
+  const skills = ['a', 'b', 'c'].map(id => ({ id, name: id }));
+  const html = renderToStaticMarkup(createElement(GraphView, { dataset: { skills, relations: [] }, selectedSkillId: 'a', depth: 1, highlighted: ['b'] }));
+  assert.match(html, /graph-node[^"]*is-located[^"]*"[^>]*aria-label="查看技能：b"/);
+  assert.doesNotMatch(html, /查看技能：c/);
+});
+
+test('M10 filters local skill names and descriptions without a model', async () => {
+  const { filterQuickSkills } = await component('chatIntegration.tsx');
+  const a = { name: 'report-check', description: '核对报表' };
+  const b = { name: 'paper-outline', description: '准备论文结构' };
+  assert.deepEqual(filterQuickSkills([a, b], 'REPORT'), [a]);
+  assert.deepEqual(filterQuickSkills([a, b], '论文'), [b]);
+  assert.deepEqual(filterQuickSkills([a, b], 'missing'), []);
+});
+
+test('M11 usage overview shows a plain empty state and links to recorded skills', async () => {
+  const { UsageOverview } = await component('UsageDialog.tsx');
+  const result = { total: 2, graphed: 1, evaluated: 0, recorded: false, frequent: [], unused: [], pairs: [] };
+  const render = current => renderToStaticMarkup(createElement(UsageOverview, { result: current }));
+  assert.match(render(result), /共 2 个技能[^<]*已建图 1[^<]*已评估 0/);
+  assert.match(render(result), /暂无使用记录/);
+  const html = render({ ...result, recorded: true, frequent: [{ id: 'fixture', name: 'Fixture', count: 3 }] });
+  assert.match(html, /<button[^>]*><span>Fixture<\/span><small>近 30 天 3 次<\/small>/);
+  assert.doesNotMatch(html, /暂无使用记录/);
+});
+
+test('M12 editor presents the current source and waits for changed text', async () => {
+  const { DraftEditor } = await component('DraftEditor.tsx');
+  const html = renderToStaticMarkup(createElement(DraftEditor, { source: '# Local edit\n', busy: false }));
+  assert.match(html, /<textarea[^>]*># Local edit/);
+  assert.match(html, /<button[^>]*disabled=""[^>]*>保存修改/);
+});
+
+test('M13 wizard describes missing dependencies and its gate skips the status request when disabled', async t => {
+  const { SetupWizard, runtimeReport } = await component('SetupWizard.tsx');
+  const html = renderToStaticMarkup(createElement(SetupWizard, { report: {
+    ready: false, pythonFound: null, pythonVersion: null, uvFound: false, venvExists: false, sdkVersion: null,
+    expectedSdkVersion: '0.1.5', reason: '需要 Python 3.10 或更高版本。',
+  } }));
+  assert.match(html, /准备 Python 环境/);
+  assert.match(html, /未检测到 Python/);
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    calls.push(url);
+    return Response.json({ ok: true, data: { runtimeBootstrapWizard: false } });
+  });
+  assert.equal(await runtimeReport(), null);
+  assert.deepEqual(calls, ['api/skillnet/features']);
+});
+
+test('M14 follows DSH locale changes and leaves editor values and source lines intact', async t => {
+  const { followHostLocale, translateUI, skillnetElement, loadFeatures } = await component('i18n.ts');
+  let language = 'zh';
+  let listener;
+  let registered;
+  const ctx = {
+    getSnapshot: () => ({ active: language }),
+    subscribe: next => { listener = next; return () => { listener = undefined; }; },
+    register: (name, values) => { registered = { name, values }; },
+  };
+  const stop = followHostLocale(ctx);
+  assert.equal(registered.name, 'skillnet');
+  assert.equal(registered.values.en['准备 Python 环境'], 'Set up Python');
+  assert.equal(translateUI('我的技能库'), '我的技能库');
+  language = 'en-US'; listener();
+  assert.equal(translateUI('我的技能库'), 'My library');
+  assert.equal(translateUI('检测到 2 处需留意的内容'), 'Found 2 items to review');
+  assert.equal(translateUI('SkillNet · 示例库 · 推荐 2 项技能'), 'SkillNet · 示例库 · Recommended 2 skills');
+  assert.equal(translateUI('8 行'), '8 lines');
+  assert.deepEqual(skillnetElement('button', { 'aria-label': '保存修改' }, '保存修改').props, { 'aria-label': 'Save changes', children: 'Save changes' });
+  assert.equal(skillnetElement('span', { translate: 'no' }, '保存修改').props.children, '保存修改');
+  assert.equal(skillnetElement('textarea', { value: '创建', placeholder: '描述任务' }).props.value, '创建');
+  language = 'zh'; listener();
+  assert.equal(translateUI('我的技能库'), '我的技能库');
+  stop();
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ ok: true, data: { i18nFollowHost: false } }));
+  await loadFeatures();
+  language = 'en';
+  assert.equal(followHostLocale(ctx), undefined);
+  assert.equal(translateUI('我的技能库'), '我的技能库');
+});

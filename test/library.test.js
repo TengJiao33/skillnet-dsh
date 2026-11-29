@@ -91,6 +91,26 @@ test('complete package installs, persists and preserves local edits through remo
   assert.equal(await readFile(join(record.path, 'scripts/helper.txt'), 'utf8'), 'user edit');
 });
 
+test('M12 keeps draft editing in staging and only installs a valid updated draft', async t => {
+  const f = await fixture(t);
+  const ordinary = await f.library.prepareLocal(f.source);
+  await assert.rejects(f.library.editDraft({ previewId: ordinary.previewId, source: '' }), /只能编辑/);
+  const draft = await f.library.prepareLocal(f.source, undefined, undefined, { draft: true });
+  const malformed = await f.library.editDraft({ previewId: draft.previewId, source: 'missing frontmatter' });
+  assert.equal(malformed.validation.valid, false);
+  assert.match(malformed.validation.errors[0], /YAML/);
+  const invalid = await f.library.editDraft({ previewId: draft.previewId, source: draft.source.replace('name: fixture-skill', 'name: Invalid!') });
+  assert.equal(invalid.validation.valid, false);
+  await assert.rejects(f.library.install({ previewId: draft.previewId, scope: 'user' }), /技能名称应为/);
+  const content = draft.source + '\nUpdate the final report.\n';
+  const edited = await f.library.editDraft({ previewId: draft.previewId, source: content });
+  assert.equal(edited.validation.valid, true);
+  assert.equal(edited.security_scan.clean, true);
+  const record = await f.library.install({ previewId: draft.previewId, scope: 'user' });
+  assert.equal(await readFile(join(record.path, 'SKILL.md'), 'utf8'), content);
+  assert.equal(await readFile(join(f.source, 'SKILL.md'), 'utf8'), draft.source);
+});
+
 test('installation inventory requires SKILL.md and keeps removed records available for restoration', async t => {
   const f = await fixture(t);
   const preview = await f.library.prepare({ url: 'fixture://source' });

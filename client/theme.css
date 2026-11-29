@@ -48,6 +48,21 @@ body[data-ds-dark-theme] .skillnet-shell .primary-button:hover {
   background: var(--sn-button-hover);
   border-color: var(--sn-button-hover);
 }
+body[data-ds-dark-theme] .skillnet-shell[data-workbench-polish] {
+  --sn-button: #166b56;
+  --sn-button-hover: #18795f;
+  --sn-button-label: #fff;
+  --sn-level-good: #91cfbd;
+  --sn-level-average: #d2ba83;
+  --sn-level-poor: #e0a3a5;
+}
+body[data-ds-dark-theme] .skillnet-shell .skill-path.is-compact button {
+  background: var(--sn-surface);
+  border-color: var(--sn-border);
+}
+body[data-ds-dark-theme] .skillnet-shell .skill-path.is-compact button:hover {
+  background: var(--sn-hover);
+}
 body[data-ds-dark-theme] .skillnet-shell .graph-svg marker path {
   stroke: var(--sn-accent);
 }

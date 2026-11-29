@@ -1,12 +1,16 @@
 export type RelationType = 'compose_with' | 'similar_to'
 
+export type ProfileField = { text: string, evidence: Array<{ line: number }> }
+export type ProfileScenario = { name: string, before: ProfileField[], after: ProfileField[] }
+type SkillProfile = Record<string, unknown> & { scenarios: ProfileScenario[] }
+
 export interface Skill {
   id: string
   name: string
   description: string
   source: string
   path: string
-  profile?: Record<string, unknown>
+  profile?: SkillProfile
 }
 
 export interface Evidence {
@@ -162,7 +166,7 @@ function stringList(value: unknown): string[] {
   return value as string[]
 }
 
-function validateProfile(value: unknown, source: string, name: string): Record<string, unknown> {
+function validateProfile(value: unknown, source: string, name: string): SkillProfile {
   if (!isRecord(value)) throw new Error(`${name}缺失。`)
   const maxLine = sourceLines(source).length
   const field = (entry: unknown) => {
@@ -183,7 +187,7 @@ function validateProfile(value: unknown, source: string, name: string): Record<s
     fields(scenario.before)
     fields(scenario.after)
   })
-  return value
+  return value as SkillProfile
 }
 
 export function relationLabel(type: RelationType): string {

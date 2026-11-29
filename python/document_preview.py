@@ -10,6 +10,7 @@ from zipfile import BadZipFile, ZipFile
 
 MAX_UPLOAD = 4 * 1024 * 1024
 MAX_DOCX_EXPANDED = 32 * 1024 * 1024
+MAX_PPTX_EXPANDED = 32 * 1024 * 1024
 MAX_TEXT = 50_000
 
 
@@ -19,7 +20,10 @@ def preview_document(request):
     if not isinstance(name, str) or len(name) > 255:
         raise ValueError("请选择有效的文档。")
     ext = Path(name).suffix.lower()
-    if ext not in {".md", ".txt", ".docx", ".pdf"}:
+    allowed = {".md", ".txt", ".docx", ".pdf"}
+    if request.get("remoteEvaluateAndCreateExtras", True):
+        allowed.add(".pptx")
+    if ext not in allowed:
         raise ValueError("支持 Markdown、TXT、Word（.docx）和 PDF。")
     if not isinstance(data, str) or not data or len(data) > 4 * ((MAX_UPLOAD + 2) // 3):
         raise ValueError("文档须在 4 MB 以内。")
@@ -40,16 +44,20 @@ def preview_document(request):
     else:
         from skillnet_ai.creator import _OfficeReader
 
-        if ext == ".docx":
+        if ext in {".docx", ".pptx"}:
+            kind, main, limit = (
+                ("Word", "word/document.xml", MAX_DOCX_EXPANDED) if ext == ".docx"
+                else ("PPT", "ppt/presentation.xml", MAX_PPTX_EXPANDED)
+            )
             try:
                 with ZipFile(BytesIO(payload)) as archive:
                     members = archive.infolist()
-                    if sum(member.file_size for member in members) > MAX_DOCX_EXPANDED:
-                        raise ValueError("Word 文档展开后过大。")
-                    if "word/document.xml" not in archive.namelist():
-                        raise ValueError("文件不是可读的 Word 文档。")
+                    if sum(member.file_size for member in members) > limit:
+                        raise ValueError(f"{kind} 文档展开后过大。")
+                    if main not in archive.namelist() or any(member.flag_bits & 1 for member in members):
+                        raise ValueError(f"文件不是可读的 {kind} 文档。")
             except BadZipFile:
-                raise ValueError("文件不是可读的 Word 文档。") from None
+                raise ValueError(f"文件不是可读的 {kind} 文档。") from None
         with TemporaryDirectory(prefix="skillnet-document-") as work:
             file = Path(work) / f"source{ext}"
             file.write_bytes(payload)

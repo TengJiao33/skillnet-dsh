@@ -348,6 +348,16 @@ export function createLibrary(run, skills, config = {}) {
     if (scope === 'project') return directory(project, '.dsh', 'skills');
     return managedPath(managedId, sourcePath ?? (path && dirname(path)));
   }
+  async function stagedPackage(id, signal) {
+    const record = await load('previews', id);
+    if (record.id !== id || !validName(record.name)) throw new Error('技能预览无效，请重新预览。');
+    const path = join(data, 'staging', id, record.name);
+    signal?.throwIfAborted();
+    if (!samePath(path, await realpath(path)) || !(await lstat(path)).isDirectory()) {
+      throw new Error('技能预览目录已改变，请重新预览。');
+    }
+    return { path, record };
+  }
   async function install(args, signal) {
     return mutate(async () => {
       signal?.throwIfAborted();
@@ -618,7 +628,7 @@ export function createLibrary(run, skills, config = {}) {
       return updated;
     });
   }
-  async function prepareLocal(path, signal, origin) {
+  async function prepareLocal(path, signal, origin, { draft = false } = {}) {
     signal?.throwIfAborted();
     const checked = origin ? null : await run({ action: 'check', path }, signal);
     const name = checked?.name ?? basename(path);
@@ -640,11 +650,31 @@ export function createLibrary(run, skills, config = {}) {
       const detail = checked || await run({ action: 'check', path: staged }, signal);
       if (detail.name !== name || !detail.validation.valid) throw new Error('来源技能未通过官方结构校验。');
       signal?.throwIfAborted();
-      await save('previews', id, { id, url: null, name, catalog: null, preparedAt: new Date().toISOString(), ...(provenance && { origin: provenance }) });
-      return { ...detail, previewId: id };
+      await save('previews', id, { id, url: null, name, catalog: null, preparedAt: new Date().toISOString(),
+        ...(provenance && { origin: provenance }), ...(draft && { draft }) });
+      return { ...detail, previewId: id, ...(draft && { draft }) };
     } catch (error) { await rm(root, { recursive: true, force: true }); throw error; }
   }
-  return { home, createManaged, prepare, prepareLocal, sourcePackageVersion, resolveRouteSkill, install, list, inspectInstalled, file,
+  function editDraft(args, signal) {
+    return mutate(async () => {
+      if (typeof args.source !== 'string' || Buffer.byteLength(args.source) > 256 * 1024 || args.source.includes('\0')) {
+        throw new Error('草稿须为 256 KiB 以内的文本。');
+      }
+      const { path, record } = await stagedPackage(args.previewId, signal);
+      if (!record.draft) throw new Error('只能编辑创建页生成的草稿。');
+      const target = join(path, 'SKILL.md');
+      if (!samePath(await realpath(target), target) || !(await lstat(target)).isFile()) throw new Error('草稿源码路径已改变。');
+      const temporary = join(path, `.skillnet-edit-${randomUUID()}.tmp`);
+      try {
+        await writeFile(temporary, args.source, { encoding: 'utf8', flag: 'wx' });
+        signal?.throwIfAborted();
+        await rename(temporary, target);
+      } finally { await rm(temporary, { force: true }); }
+      const detail = await run({ action: 'check', path }, signal);
+      return { ...detail, previewId: record.id, draft: true };
+    });
+  }
+  return { home, createManaged, prepare, prepareLocal, stagedPackage, sourcePackageVersion, resolveRouteSkill, install, list, inspectInstalled, file, editDraft,
     remove, restore, previewUpdate, applyUpdate,
     verify: async (args, signal) => verify(await installation(args.id), signal, true, args.cwd) };
 }

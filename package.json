@@ -1,6 +1,6 @@
 {
   "name": "dsh-skillnet",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "repository": {
     "type": "git",
     "url": "https://github.com/TengJiao33/skillnet-dsh.git"
@@ -11,6 +11,7 @@
   },
   "license": "MIT",
   "description": "SkillNet discovery, personal library, analysis, routing, creation and evaluation for DeepSeek Harness.",
+  "keywords": ["dsh-plugin", "deepseek-harness", "dsh", "skillnet", "skills"],
   "type": "module",
   "main": "src/index.js",
   "exports": {
@@ -23,6 +24,8 @@
     "src",
     "python/worker.py",
     "python/document_preview.py",
+    "python/injection_details.py",
+    "python/diagnostics.py",
     "python/host_adapter.py",
     "python/graph_build.py",
     "python/prompts.py",
@@ -33,12 +36,13 @@
     "cordis.patch.yml",
     "requirements.txt",
     "README.md",
+    "README.en.md",
     "LICENSE",
     "NOTICE"
   ],
   "engines": {
     "node": ">=22.19",
-    "dsh": "0.2.2-rc.1 || 0.2.2-rc.5"
+    "dsh": ">=0.2.2-rc.1 <0.3.0"
   },
   "dsh": {
     "bundle": {
@@ -52,6 +56,7 @@
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-layout",
         "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-tool",
         "@deepseek-ai/dsh-client-ui-workspace",
         "@deepseek-ai/dsh-client-ui-skill",
         "@deepseek-ai/dsh-client-locale"
@@ -59,10 +64,11 @@
     }
   },
   "scripts": {
-    "check": "node --check src/index.js && node --check src/panel.js && node --check src/backend.js && node --check src/library.js && node --check src/native.js && node --check src/workspace.js && node --check src/analysis-conversation.js && node --check src/host-model.js && node --check src/task-store.js && node --check src/search.js && node --check src/catalog.js",
+    "check": "node --check src/index.js && node --check src/panel.js && node --check src/backend.js && node --check src/library.js && node --check src/native.js && node --check src/workspace.js && node --check src/analysis-conversation.js && node --check src/host-model.js && node --check src/task-store.js && node --check src/search.js && node --check src/catalog.js && node --check src/features.js && node --check src/usage-store.js && node --check src/runtime-setup.js",
     "test": "node --test test/*.test.js",
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc -p client/tsconfig.json"
+    "typecheck": "tsc -p client/tsconfig.json",
+    "capture:showcase": "npm run build && node scripts/capture-showcase.mjs --showcase"
   },
   "devDependencies": {
     "@types/react": "^19.0.3",

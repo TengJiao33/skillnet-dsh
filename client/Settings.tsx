@@ -3,6 +3,9 @@ import { AlertCircle, Check, Loader2 } from 'lucide-react'
 import { api } from './api'
 import { invalidateInitialCatalog } from './pages'
 import { Select } from './Select'
+import { useFeatures } from './features'
+import { DiagnosticCheck } from './SettingsDiagnostics'
+import { upstreamGitHub } from './WorkbenchPolish'
 
 type SettingField = readonly [key: string, label: string, secret?: true]
 const groups: readonly (readonly [string, string, readonly SettingField[]])[] = [
@@ -16,6 +19,7 @@ type Fields = Record<string, { value: string | boolean | null, source: string }>
 type SettingsData = { fields: Fields, checks: { dependencies: Record<string, boolean> } }
 
 export function Settings({ active }: { active: boolean }) {
+  const { settingsDiagnostics, workbenchPolish } = useFeatures()
   const id = useId()
   const [settings, setSettings] = useState<SettingsData | null>(null)
   const [values, setValues] = useState<Record<string, string>>({})
@@ -68,11 +72,17 @@ export function Settings({ active }: { active: boolean }) {
   }
   return <main className="dsh-page dsh-settings-page" hidden={!active}>
     <header><h1>设置</h1><p>默认使用 DSH 当前模型。需要独立接口、向量检索或自定义下载服务时，可在这里配置。</p></header>
-    {settings && <div className="dsh-checks" aria-label="依赖状态">{Object.entries(settings.checks.dependencies).map(([name, found]) =>
-      <span key={name} data-ready={found}>{dependencies[name] || name} {found ? '已就绪' : '未安装'}</span>)}</div>}
+    <div className="dsh-settings-toolbar">
+      {settings && <div className="dsh-checks" aria-label="依赖状态">{Object.entries(settings.checks.dependencies).map(([name, found]) =>
+        <span key={name} data-ready={found}>{dependencies[name] || name} {found ? '已就绪' : '未安装'}</span>)}</div>}
+      {settingsDiagnostics && active && <DiagnosticCheck kind="network" disabled={disabled || dirty} />}
+    </div>
     <form onSubmit={save}>
       <div className="dsh-settings-grid">{groups.map(([label, kind, items]) => <section className="dsh-card" key={label}>
-        <header><h2>{label}</h2><span>{kind}</span></header>
+        <header>
+          <div className="dsh-settings-card-title"><h2>{label}</h2><span className="dsh-settings-badge">{kind}</span></div>
+          {settingsDiagnostics && active && (label === '独立模型 API' || label === '向量模型') && <DiagnosticCheck kind={label === '向量模型' ? 'embedding' : 'llm'} disabled={disabled || dirty} compact />}
+        </header>
         {items.map(([key, name, secret]) => {
           const fieldId = id + '-' + key
           const field = settings?.fields[key]
@@ -108,5 +118,6 @@ export function Settings({ active }: { active: boolean }) {
         <button ref={saveButton} type="submit" className="primary-button" disabled={disabled}>保存设置</button>
       </footer>
     </form>
+    {workbenchPolish && <p className="dsh-settings-source"><a href={upstreamGitHub} target="_blank" rel="noreferrer">SkillNet GitHub</a></p>}
   </main>
 }

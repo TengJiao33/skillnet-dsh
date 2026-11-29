@@ -8,6 +8,8 @@ import { createSearch } from './search.js';
 import { createCatalog } from './catalog.js';
 import { BUILD_REVISION, PACKAGE_VERSION } from './build-info.js';
 import { previewDocument } from './document-preview.js';
+import { readFeatures } from './features.js';
+import { createRuntimeSetup } from './runtime-setup.js';
 
 export const name = 'skillnet';
 export const inject = ['connection', 'tools', 'commands', 'subprocess', 'skills', 'workingDirectory', 'jobs', 'credentials', 'agents', 'sessions', 'sessionController', 'workspaceRegistry', 'systemPrompt', 'agentDefaultModel', 'llm'];
@@ -24,18 +26,25 @@ const searchProperties = {
 };
 
 const routeOutput = { schema: { type: 'object', additionalProperties: true }, render: (_args, value) => {
-  const { loaded, ...summary } = value;
+  const { loaded = [], ...summary } = value;
   return [
-    { type: 'text', text: JSON.stringify({ ...summary, loaded: loaded.map(({ content, ...skill }) => skill) }, null, 2) },
-    ...loaded.flatMap(skill => skill.content),
+    { type: 'text', text: JSON.stringify({ library: null, retrievalMode: null, skills: [], blocked: [], resumeId: null,
+      ...summary, loaded: loaded.map(({ content, ...skill }) => skill) }, null, 2) },
+    ...loaded.flatMap(skill => skill.content ?? []),
   ];
 } };
 
 export function apply(ctx, config = {}) {
   const loadedAt = new Date().toISOString();
   let clientBuild = null;
-  const backend = createBackend(ctx.subprocess, config);
-  ctx.effect(() => () => backend.dispose());
+  let activeBackend = createBackend(ctx.subprocess, config);
+  const backend = (...args) => activeBackend(...args);
+  const setup = createRuntimeSetup(ctx.subprocess, config, { async onReady() {
+    const previous = activeBackend;
+    activeBackend = createBackend(ctx.subprocess, config);
+    await previous.dispose();
+  } });
+  ctx.effect(() => async () => { await setup.dispose(); await activeBackend.dispose(); });
   let workspace;
   const run = (request, signal) => workspace.configured(request, signal);
   const native = nativeSkills(ctx);
@@ -64,15 +73,32 @@ export function apply(ctx, config = {}) {
     handler: invocation => workspace.analysisConversation.confirm(invocation),
   });
   const handlers = {
-    status: async (_args, signal) => ({ ...await run({ action: 'status' }, signal), home: library.home, version: PACKAGE_VERSION, runtime: { build: BUILD_REVISION, clientBuild, loadedAt, pid: process.pid } }),
+    features: () => readFeatures(library.home),
+    status: async (_args, signal) => {
+      const { runtimeBootstrapWizard } = await readFeatures(library.home);
+      const ready = runtimeBootstrapWizard ? await setup.status(signal) : null;
+      const result = ready ? { sdk_version: ready.sdkVersion, ...ready } : await run({ action: 'status' }, signal);
+      return { ...result, home: library.home, version: PACKAGE_VERSION, runtime: { build: BUILD_REVISION, clientBuild, loadedAt, pid: process.pid } };
+    },
+    'bootstrap-runtime': async args => (await readFeatures(library.home)).runtimeBootstrapWizard ? setup.start(args) : null,
+    'bootstrap-status': async args => (await readFeatures(library.home)).runtimeBootstrapWizard ? setup.progress(args) : null,
     'client-ready': args => {
       if (args.revision !== BUILD_REVISION) throw new Error('插件前后端版本不一致。');
       clientBuild = args.revision;
       return { accepted: true };
     },
     search: (args, signal) => search(args, { signal }),
-    discover: (args, signal) => catalog({ action: 'discover', page: args.page ?? 1 }, signal),
+    discover: async (args, signal) => {
+      const { discoverAndDialogPolish } = await readFeatures(library.home);
+      const category = discoverAndDialogPolish && typeof args.category === 'string' ? args.category.trim().slice(0, 100) : undefined;
+      return catalog({ action: 'discover', page: args.page ?? 1, ...(discoverAndDialogPolish && { diverseBrowse: true, category }) }, signal);
+    },
     inspect: (args, signal) => library.prepare(args, signal),
+    'preview-local': (args, signal) => workspace.previewLocal(args, signal),
+    'quick-skills': (args, signal) => workspace.quickSkills(args, signal),
+    'quick-match': (args, signal) => workspace.quickMatch(args, signal),
+    'usage-summary': (args, signal) => workspace.usageSummary(args, signal),
+    'usage-draft': (args, signal) => workspace.recordDraft(args, signal),
     library: (args, signal) => library.list(args, signal),
     installed: (args, signal) => library.inspectInstalled(args, signal),
     file: (args, signal) => library.file(args, signal),
@@ -83,25 +109,29 @@ export function apply(ctx, config = {}) {
     restore: (args, signal) => library.restore(args, signal),
     'update-preview': (args, signal) => library.previewUpdate(args, signal),
     'update-apply': (args, signal) => library.applyUpdate(args, signal),
-    'document-preview': (args, signal) => previewDocument(args, backend, signal),
+    'document-preview': async (args, signal) => previewDocument(args, backend, signal, (await readFeatures(library.home)).remoteEvaluateAndCreateExtras),
     'workspace-config': () => workspace.config(),
     'workspace-create': (args, signal) => Object.hasOwn(args, 'name') ? workspace.createNamed(args, signal) : workspace.createDefault(),
     'workspace-read': (args, signal) => workspace.connect(args, signal),
     'workspace-forget': args => workspace.forget(args),
     libraries: () => workspace.listLibraries(),
     settings: (args, signal) => workspace.settings(args, signal),
+    diagnose: (args, signal) => workspace.diagnose(args, signal),
     start: (args, signal) => workspace.start(args, { signal }),
     tasks: args => workspace.tasks(args),
     task: args => workspace.getTask(args.id),
     evaluation: (args, signal) => workspace.latestEvaluation(args, signal),
     cancel: args => workspace.cancel(args),
     publish: (args, signal) => workspace.publish(args, signal),
+    'preview-update': (args, signal) => workspace.editDraft(args, signal),
     'model-context': (_args, signal) => hostModel.contexts(signal),
     conversation: (args, signal) => hostModel.conversation(args.sessionId, signal),
     'route-use': (args, signal) => workspace.useRoute(args, signal),
     'route-draft': (args, signal) => workspace.routeDraft(args, signal),
+    'compose-draft': (args, signal) => workspace.composeDraft(args, signal),
     'skill-draft': (args, signal) => workspace.useSkill(args, signal),
     'skill-status': (args, signal) => workspace.skillStatus(args, signal),
+    'skill-validation': (args, signal) => workspace.skillValidation(args, signal),
     'analysis-draft': (args, signal) => workspace.analysisConversation.draft(args, signal),
     'analysis-status': args => workspace.analysisConversation.status(args),
     'analysis-cancel': args => workspace.analysisConversation.cancel(args),

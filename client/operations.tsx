@@ -1,7 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { AlertCircle, ArrowUpRight, Check, Copy, Loader2 } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, Check, ChevronRight, Copy, Loader2 } from 'lucide-react'
 import { api } from './api'
 import { Select } from './Select'
+import { InjectionDetails } from './InjectionDetails'
+import type { FindingLocation } from './InjectionDetails'
+import { useFeatures } from './features'
+import { EvaluationLevel } from './WorkbenchPolish'
 
 const names: Record<string, string> = { analyze: '建图', route: '技能匹配', create: '创建技能', evaluate: '评估', 'evaluate-batch': '批量评估' }
 const states: Record<string, string> = { running: '进行中', stopping: '取消中', completed: '已完成', failed: '失败', killed: '已取消' }
@@ -12,14 +16,16 @@ const activePollIntervals = [200, 400, 800, 1500, 3000]
 const recentActions = new Set(['analyze', 'route', 'create', 'evaluate-batch'])
 const isRunning = (task: any) => task.status === 'running' || task.status === 'stopping'
 
-function EvaluationReport({ task }: { task: any }) {
+export function EvaluationReport({ task, onLocate }: { task: any, onLocate?: (location: FindingLocation) => void }) {
   const scan = task.result?.prompt_injection_scan
+  const { injectionDetails } = useFeatures()
   return <div className="dsh-evaluation-report" aria-label="技能评估结果">
     {task.resultError && <p role="alert">{task.resultError}</p>}
-    {task.versionStatus && <p role="status">{evaluationVersions[task.versionStatus]}</p>}
-    {scan?.count > 0 && <p role="status" className="dsh-evaluation-warning">发现 {scan.count} 处疑似提示注入。</p>}
-    {scan?.complete === false && <p role="status" className="dsh-evaluation-warning">未能扫描整个技能包。</p>}
-    {task.result && Object.entries({ safety: '安全性', completeness: '完整性', executability: '可执行性', cost_awareness: '成本意识', maintainability: '可维护性' }).map(([key, label]) => <section key={key}><h3>{label} <span>{{ Good: '良好', Average: '一般', Poor: '较弱' }[task.result[key]?.level as string] || task.result[key]?.level}</span></h3><p>{task.result[key]?.reason}</p></section>)}
+    {task.versionStatus === 'historical' && <p className="dsh-evaluation-stale" role="status">{evaluationVersions.historical}</p>}
+    {injectionDetails ? <InjectionDetails scan={scan} onLocate={onLocate} /> : <>
+      {scan?.count > 0 && <p role="status" className="dsh-evaluation-warning">发现 {scan.count} 处疑似提示注入。</p>}
+    </>}
+    {task.result && Object.entries({ safety: '安全性', completeness: '完整性', executability: '可执行性', cost_awareness: '成本意识', maintainability: '可维护性' }).map(([key, label]) => <section key={key}><h3>{label} <EvaluationLevel value={task.result[key]} /></h3><p>{task.result[key]?.reason}</p></section>)}
   </div>
 }
 
@@ -40,7 +46,8 @@ export function ModelChoice({ value, onChange, onLoad, showRefresh = true }: { v
   </Select></label>{showRefresh && <button type="button" onClick={() => void load()}>刷新对话</button>}{error && <span role="alert">{error}</span>}</div>
 }
 
-export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skillId, enabled = true, compact = false, showHistory = false, onUse, onComplete, onRunningChange, onSettled, onPick, onViewGraph, onRetryProfiles, onRetryRelations, onRetryBatch, retryDisabled }: { revision: number, latestTaskId?: string, sourcePath?: string, onlyAction?: string, skillId?: string, enabled?: boolean, compact?: boolean, showHistory?: boolean, onUse?: (task: any) => void, onComplete?: (task: any) => void, onRunningChange?: (running: boolean) => void, onSettled?: (task: any, wasRunning: boolean) => void, onPick?: (id: string) => void, onViewGraph?: () => void, onRetryProfiles?: () => void, onRetryRelations?: (id: string) => void, onRetryBatch?: (id: string) => void, retryDisabled?: boolean }) {
+export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skillId, enabled = true, compact = false, showHistory = false, onUse, onComplete, onRunningChange, onSettled, onPick, onLocate, onViewGraph, onRetryProfiles, onRetryRelations, onRetryBatch, retryDisabled }: { revision: number, latestTaskId?: string, sourcePath?: string, onlyAction?: string, skillId?: string, enabled?: boolean, compact?: boolean, showHistory?: boolean, onUse?: (task: any) => void, onComplete?: (task: any) => void, onRunningChange?: (running: boolean) => void, onSettled?: (task: any, wasRunning: boolean) => void, onPick?: (id: string) => void, onLocate?: (ids: string[]) => void, onViewGraph?: () => void, onRetryProfiles?: () => void, onRetryRelations?: (id: string) => void, onRetryBatch?: (id: string) => void, retryDisabled?: boolean }) {
+  const { remoteEvaluateAndCreateExtras } = useFeatures()
   const [tasks, setTasks] = useState<any[] | null>(null)
   const [history, setHistory] = useState<any[]>([])
   const [latestDetail, setLatestDetail] = useState<any>(null)
@@ -153,11 +160,11 @@ export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skill
     catch (cause: any) { setError(cause.message) }
     finally { setCancelling(value => value.filter(taskId => taskId !== id)); pollNow.current?.() }
   }
-  async function previewDraft(taskId: string, name: string) {
+  async function previewDraft(taskId: string, name: string, evaluate = false) {
     if (previewRequest.current) return
     previewRequest.current = true
     setPreviewing(name)
-    try { const value = await api('publish', { id: taskId, name }); window.dispatchEvent(new CustomEvent('skillnet-preview', { detail: value })) }
+    try { const value = await api('publish', { id: taskId, name }); window.dispatchEvent(new CustomEvent('skillnet-preview', { detail: { ...value, draft: true, evaluate } })) }
     catch (cause: any) { setError(cause.message) }
     finally { previewRequest.current = false; setPreviewing('') }
   }
@@ -205,46 +212,63 @@ export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skill
       {detail.result?.skills?.map((skill: any) => <button type="button" className="dsh-route-result" key={skill.skill_id} onClick={() => onPick?.(skill.skill_id)}><strong>{skill.name}</strong><span>{skill.reason}</span><ArrowUpRight size={16} aria-hidden="true" /></button>)}
       {detail.action === 'route' && detail.result?.skills?.length === 0 && <p>未找到适合该任务的技能。</p>}
       {detail.action === 'route' && detail.status === 'completed' && detail.result?.skills?.length > 0 && onUse && <footer className="dsh-result-actions"><button type="button" className="primary-button" onClick={() => onUse(detail)}>添加到对话草稿</button></footer>}
+      {detail.action === 'route' && detail.status === 'completed' && detail.result?.skills?.length > 0 && onLocate &&
+        <button type="button" onClick={() => onLocate(detail.result.skills.map((skill: any) => skill.skill_id))}>在关系图中查看</button>}
       {detail.result?.drafts?.map((draft: any) => <article className="dsh-create-draft" key={draft.name}>
         <h3>{draft.metadata?.name || draft.name}</h3>
         {typeof draft.metadata?.description === 'string' && <p>{draft.metadata.description}</p>}
-        <div className="dsh-create-draft-footer">{draft.validation?.valid === false && <span className="dsh-create-invalid">结构校验未通过</span>}<button type="button" aria-disabled={Boolean(previewing)} disabled={Boolean(previewing) && previewing !== draft.name} onClick={() => void previewDraft(detail.id, draft.name)}>{previewing === draft.name ? '正在打开…' : '查看草稿'}</button></div>
+        <div className="dsh-create-draft-footer">
+          {draft.validation?.valid === false && <span className="dsh-create-invalid">结构校验未通过</span>}
+          <div className="dsh-create-draft-actions">
+            {remoteEvaluateAndCreateExtras && draft.validation?.valid !== false && <button type="button" disabled={Boolean(previewing)} onClick={() => void previewDraft(detail.id, draft.name, true)}>评估草稿</button>}
+            <button type="button" aria-disabled={Boolean(previewing)} disabled={Boolean(previewing) && previewing !== draft.name} onClick={() => void previewDraft(detail.id, draft.name)}>{previewing === draft.name ? '正在打开…' : '查看草稿'}</button>
+          </div>
+        </div>
       </article>)}
       {detail.result?.warning && <p role="alert">{detail.result.warning}</p>}
-      {detail.action === 'analyze' && detail.result && <div>
-        <p>图谱已发布 · {detail.result.skill_count} 个技能</p>
-        <div className="dsh-row">
-          {onViewGraph && <button onClick={onViewGraph}>查看关系图</button>}
-          <span>可组合 {detail.result.relation_counts?.compose_with || 0}</span><span>相似 {detail.result.relation_counts?.similar_to || 0}</span>
+      {detail.action === 'analyze' && detail.result && <div className="dsh-analyze-body">
+        <div className="dsh-analyze-actions">
+          <p className="dsh-analyze-lead">图谱已发布 · {detail.result.skill_count} 个技能</p>
+          <div className="dsh-analyze-stats">
+            <span>可组合 {detail.result.relation_counts?.compose_with || 0}</span>
+            <span>相似 {detail.result.relation_counts?.similar_to || 0}</span>
+          </div>
         </div>
         {detail.result.pending_profiles?.length > 0 && <details>
-          <summary>{detail.result.pending_profiles.length} 项画像待补</summary>
+          <summary><ChevronRight size={14} strokeWidth={1.8} className="dsh-disclosure-chevron" aria-hidden="true" /><span>{detail.result.pending_profiles.length} 项画像待补</span></summary>
           <p>{detail.result.pending_profiles.join('、')}</p>
           {onRetryProfiles && <button disabled={retryDisabled} onClick={onRetryProfiles}>补齐画像</button>}
         </details>}
         {detail.result.pending_relations > 0 && <details>
-          <summary>还有 {detail.result.pending_relations} 对候选未能判断</summary>
+          <summary><ChevronRight size={14} strokeWidth={1.8} className="dsh-disclosure-chevron" aria-hidden="true" /><span>还有 {detail.result.pending_relations} 对候选未能判断</span></summary>
           {onRetryRelations && <button disabled={retryDisabled} onClick={() => onRetryRelations(detail.id)}>重试这 {detail.result.pending_relations} 对</button>}
         </details>}
-        {detail.result.seconds && <details>
-          <summary>{detail.result.retried_candidates ? '复核' : '建图'}耗时 · {Math.round(detail.result.seconds.total)} 秒</summary>
-          {detail.result.retried_candidates ? <p>本次仅复核 {detail.result.retried_candidates} 对候选。</p> : <>
-            <p>画像 {Math.round(detail.result.seconds.profiles)} 秒，向量与候选 {Math.round(detail.result.seconds.retrieval)} 秒{(detail.result.model_calls?.screen || detail.result.screened_out) > 0 && `，初筛 ${Math.round(detail.result.seconds.screen)} 秒`}，关系复核 {Math.round(detail.result.seconds.relations)} 秒。</p>
-            <p>共 {detail.result.candidate_pairs} 对候选{detail.result.screened_out > 0 && `，初筛排除 ${detail.result.screened_out} 对`}。</p>
-          </>}
+        {detail.result.seconds && <details className="dsh-analyze-timing">
+          <summary><ChevronRight size={14} strokeWidth={1.8} className="dsh-disclosure-chevron" aria-hidden="true" /><span>{detail.result.retried_candidates ? '复核' : '建图'}耗时 · {Math.round(detail.result.seconds.total)} 秒</span></summary>
+          <div className="dsh-analyze-timing-body">
+            {detail.result.retried_candidates ? <p>本次仅复核 {detail.result.retried_candidates} 对候选。</p> : <>
+              <dl className="dsh-timing-metrics">
+                <div><dt>画像</dt><dd>{Math.round(detail.result.seconds.profiles)} 秒</dd></div>
+                <div><dt>向量与候选</dt><dd>{Math.round(detail.result.seconds.retrieval)} 秒</dd></div>
+                {(detail.result.model_calls?.screen || detail.result.screened_out) > 0 && <div><dt>初筛</dt><dd>{Math.round(detail.result.seconds.screen)} 秒</dd></div>}
+                <div><dt>关系复核</dt><dd>{Math.round(detail.result.seconds.relations)} 秒</dd></div>
+                <div><dt>候选对</dt><dd>{detail.result.candidate_pairs}{detail.result.screened_out > 0 ? `（初筛排除 ${detail.result.screened_out}）` : ''}</dd></div>
+              </dl>
+            </>}
+          </div>
         </details>}
         {!compact && <p className="dsh-path">{detail.result.index_dir}</p>}
       </div>}
       {detail.action === 'evaluate' && detail.result && <EvaluationReport task={detail} />}
       {detail.action === 'evaluate-batch' && detail.result && <div aria-label="批量评估结果">
         <p>共 {detail.result.total} 项 · 已评估 {detail.result.completed} · 失败 {detail.result.failed} · 跳过 {detail.result.skipped ?? 0} · 待评估 {detail.result.unattempted}</p>
-        {detail.result.items?.length > 0 && <details><summary>查看逐项结果</summary><ul>{detail.result.items.map((item: any) =>
+        {detail.result.items?.length > 0 && <details><summary><ChevronRight size={14} strokeWidth={1.8} className="dsh-disclosure-chevron" aria-hidden="true" /><span>查看逐项结果</span></summary><ul>{detail.result.items.map((item: any) =>
           <li key={item.skillId}><button type="button" onClick={() => onPick?.(item.skillId)}>{item.skillId}</button> {batchStatuses[item.status]}{item.error && <p>{item.error}</p>}</li>
         )}</ul></details>}
         {detail.result.failed > 0 && onRetryBatch && <button disabled={retryDisabled} onClick={() => onRetryBatch(detail.id)}>重试失败技能</button>}
       </div>}
     </section>}
-    {showHistory && history.some(task => task.id !== latestDetail?.id) && <details className="dsh-graph-history"><summary>更多记录</summary>
+    {showHistory && history.some(task => task.id !== latestDetail?.id) && <details className="dsh-graph-history"><summary><ChevronRight size={14} strokeWidth={1.8} className="dsh-disclosure-chevron" aria-hidden="true" /><span>更多记录</span></summary>
       <ul>{history.filter(task => task.id !== latestDetail?.id).map(task => <li key={task.id}>
         <button type="button" aria-current={selectedDetail?.id === task.id ? 'true' : undefined} onClick={() => void open(task.id, true)}><time dateTime={task.startedAt}>{new Date(task.startedAt).toLocaleString()}</time><span className="dsh-task-state" data-state={task.status}>{states[task.status]}</span></button>
       </li>)}</ul>

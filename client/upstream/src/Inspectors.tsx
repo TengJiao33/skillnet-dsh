@@ -1,8 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowDownRight, ArrowRight, FileText, Maximize2, X } from 'lucide-react'
+import { ArrowDownRight, Maximize2, X } from 'lucide-react'
 import { relationLabel, sourceLines } from './data'
 import type { Dataset, Evidence, Relation, Skill } from './data'
+import { useFeatures } from '../../features'
+import { ProfileScenarios } from '../../ProfileDetails'
+import { SkillPath } from '../../WorkbenchPolish'
 
 function getProfileItems(
   profile: Record<string, unknown> | undefined,
@@ -54,7 +57,7 @@ function SourceViewer({ skill, focusedLine }: { skill: Skill; focusedLine: numbe
           className={`source-line ${focusedLine === index + 1 ? 'is-highlighted' : ''}`}
         >
           <span className="source-number">{index + 1}</span>
-          <span className="source-text">{line || ' '}</span>
+          <span className="source-text" translate="no">{line || ' '}</span>
         </div>
       ))}
     </div>
@@ -92,21 +95,66 @@ export function SourceDialog({ skill, focusedLine, onClose, historical = false }
 
 function EvidenceLink({
   evidence,
+  skillName,
   onFocus,
 }: {
   evidence: Evidence
+  skillName?: string
   onFocus: (skillId: string, line: number) => void
 }) {
+  const displaySkill = skillName ?? evidence.skillId.split('::').at(-1) ?? evidence.skillId
   return (
     <button
       type="button"
       className="evidence-link"
-      title={`查看 ${evidence.skillId} 的源码第 ${evidence.line} 行`}
+      title={`查看 ${displaySkill} 的源码第 ${evidence.line} 行`}
+      aria-label={`查看 ${displaySkill} 的源码第 ${evidence.line} 行`}
       onClick={() => onFocus(evidence.skillId, evidence.line)}
     >
-      <FileText size={14} /> {evidence.skillId.split('::').at(-1)} / L{evidence.line}{' '}
-      <ArrowRight size={13} />
+      L{evidence.line}
     </button>
+  )
+}
+
+function EvidenceRow({
+  role,
+  ariaLabel,
+  fallbackSkillName,
+  evidences,
+  byId,
+  onFocus,
+}: {
+  role: string
+  ariaLabel: string
+  fallbackSkillName: string
+  evidences: Evidence[]
+  byId: Map<string, Skill>
+  onFocus: (skillId: string, line: number) => void
+}) {
+  if (evidences.length === 0) return null
+  const first = evidences[0]
+  const skillName =
+    byId.get(first.skillId)?.name ?? first.skillId.split('::').at(-1) ?? fallbackSkillName
+  return (
+    <div className="evidence-group" role="group" aria-label={ariaLabel}>
+      <span className="evidence-group-label" title={`${role}：${skillName}`}>
+        <span className="evidence-role">{role}</span>
+        <span className="evidence-sep" aria-hidden="true" />
+        <span className="evidence-skill" translate="no">
+          {skillName}
+        </span>
+      </span>
+      <span className="evidence-links">
+        {evidences.map((evidence, evidenceIndex) => (
+          <EvidenceLink
+            key={`${evidence.skillId}-${evidence.line}-${evidenceIndex}`}
+            evidence={evidence}
+            skillName={byId.get(evidence.skillId)?.name ?? skillName}
+            onFocus={onFocus}
+          />
+        ))}
+      </span>
+    </div>
   )
 }
 
@@ -115,30 +163,49 @@ export function RelationInspector({
   dataset,
   onFocus,
   onSelectSkill,
+  onCompose,
 }: {
   relation: Relation
   dataset: Dataset
   onFocus: (skillId: string, line: number) => void
   onSelectSkill: (id: string) => void
+  onCompose?: () => void
 }) {
+  void onCompose
   const byId = new Map(dataset.skills.map((skill) => [skill.id, skill]))
+  const sourceName = byId.get(relation.source)?.name ?? relation.source
+  const targetName = byId.get(relation.target)?.name ?? relation.target
   return (
-    <div className="inspector-content">
-      <div className="relation-provenance">
-        <div className={`relation-badge ${relation.type}`}>{relationLabel(relation.type)}</div>
-        <span>模型分析</span>
-      </div>
-      <div className="relation-path">
-        <button type="button" onClick={() => onSelectSkill(relation.source)}>
-          {byId.get(relation.source)?.name ?? relation.source}
-        </button>
-        <span>{relation.type === 'similar_to' ? '↔' : '→'}</span>
-        <button type="button" onClick={() => onSelectSkill(relation.target)}>
-          {byId.get(relation.target)?.name ?? relation.target}
-        </button>
+    <div className="inspector-content relation-inspector">
+      <div className="relation-header-card">
+        <div className="relation-path">
+          <button
+            type="button"
+            className="relation-skill-chip"
+            title={sourceName}
+            onClick={() => onSelectSkill(relation.source)}
+          >
+            {sourceName}
+          </button>
+          <span className="relation-path-arrow" aria-hidden="true">
+            {relation.type === 'similar_to' ? '↔' : '→'}
+          </span>
+          <button
+            type="button"
+            className="relation-skill-chip"
+            title={targetName}
+            onClick={() => onSelectSkill(relation.target)}
+          >
+            {targetName}
+          </button>
+        </div>
+        <div className="relation-provenance">
+          <span className={`relation-badge ${relation.type}`}>{relationLabel(relation.type)}</span>
+          <span className="relation-source-note">模型分析</span>
+        </div>
       </div>
       {relation.contexts.map((context, index) => (
-        <section className="inspector-section" key={index}>
+        <section className="inspector-section relation-scenario" key={index}>
           <div className="section-index">场景 {String(index + 1).padStart(2, '0')}</div>
           <h3>{context.scenario}</h3>
           <p>{context.explanation}</p>
@@ -149,18 +216,24 @@ export function RelationInspector({
               ))}
             </div>
           )}
-          <div className="evidence-group">
-            <span className="field-label">来源技能证据</span>
-            {context.sourceEvidence.map((evidence, evidenceIndex) => (
-              <EvidenceLink key={evidenceIndex} evidence={evidence} onFocus={onFocus} />
-            ))}
-          </div>
-          {context.targetEvidence.length > 0 && (
-            <div className="evidence-group">
-              <span className="field-label">目标技能证据</span>
-              {context.targetEvidence.map((evidence, evidenceIndex) => (
-                <EvidenceLink key={evidenceIndex} evidence={evidence} onFocus={onFocus} />
-              ))}
+          {(context.sourceEvidence.length > 0 || context.targetEvidence.length > 0) && (
+            <div className="relation-evidences">
+              <EvidenceRow
+                role="来源"
+                ariaLabel="来源技能证据"
+                fallbackSkillName={sourceName}
+                evidences={context.sourceEvidence}
+                byId={byId}
+                onFocus={onFocus}
+              />
+              <EvidenceRow
+                role="目标"
+                ariaLabel="目标技能证据"
+                fallbackSkillName={targetName}
+                evidences={context.targetEvidence}
+                byId={byId}
+                onFocus={onFocus}
+              />
             </div>
           )}
         </section>
@@ -171,6 +244,7 @@ export function RelationInspector({
 
 export function SkillInspector({
   actions,
+  libraryId,
   result,
   skill,
   dataset,
@@ -181,6 +255,7 @@ export function SkillInspector({
   profileStale = false,
 }: {
   actions?: ReactNode
+  libraryId?: string
   result?: ReactNode
   skill: Skill
   dataset: Dataset
@@ -191,6 +266,7 @@ export function SkillInspector({
   profileStale?: boolean
 }) {
   const [sourceOpen, setSourceOpen] = useState(false)
+  const { profileScenariosAndValidation } = useFeatures()
   const groups = [
     ['capability', '能力概述'],
     ['when_to_use', "适用场景"],
@@ -206,9 +282,7 @@ export function SkillInspector({
         <h2 className="skill-detail-name">{skill.name}</h2>
         {actions}
       </div>
-      <div className="skill-path">
-        <FileText size={14} /><span>{skill.path || skill.id}</span>
-      </div>
+      <SkillPath key={skill.path || skill.id} path={skill.path || skill.id} />
       <div className="capability-card">
         <div className="field-label">
           描述
@@ -237,6 +311,7 @@ export function SkillInspector({
               </section>
             )
           })}
+          {profileScenariosAndValidation && <ProfileScenarios scenarios={skill.profile.scenarios} onFocus={line => onFocus(skill.id, line)} />}
         </div>
       )}
       {result}

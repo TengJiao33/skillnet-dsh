@@ -6,6 +6,8 @@ import { createAnalysisConversation } from './analysis-conversation.js';
 import { createAnalysisPacer } from './analysis-pacing.js';
 import { managedLibraryInfo } from './library.js';
 import { exploreLibraries } from './federated-route.js';
+import { readFeatures } from './features.js';
+import { createUsageStore, unusedSince } from './usage-store.js';
 
 const secrets = ['api_key', 'embedding_api_key', 'explorer_api_key', 'github_token'];
 const fields = ['base_url', 'model', 'embedding_base_url', 'embedding_model', 'explorer_base_url', 'explorer_model', 'json_mode', 'skillnet_api_url', 'github_mirror'];
@@ -64,12 +66,20 @@ function routeLimit(k, message) {
 export function createWorkspace(ctx, run, library, hostModel) {
   const root = join(library.home, 'skillnet');
   const taskStore = createTaskStore(root);
+  const usageStore = createUsageStore(root);
   let mutation = Promise.resolve();
   const locks = new Set();
   const evaluationBatches = new Set();
   const recentRoutes = new WeakMap();
   const turnRoutes = new WeakMap();
   const activeRoutes = new WeakSet();
+  const usagePick = (item, skill) => ({ libraryId: skill.library?.id ?? item?.id,
+    skillId: skill.skill_id ?? skill.skillId ?? skill.id, skillName: skill.name || skill.skill_id });
+  async function recordUsage(event, picks) {
+    try {
+      if ((await readFeatures(library.home)).libraryUsageSummary) await usageStore.record(event, picks);
+    } catch { /* An unavailable usage log cannot affect a workbench operation. */ }
+  }
   const serial = fn => { const next = mutation.then(fn); mutation = next.catch(() => {}); return next; };
   const read = async (name, fallback) => {
     try { return JSON.parse(await readFile(join(root, name), 'utf8')); }
@@ -83,7 +93,11 @@ export function createWorkspace(ctx, run, library, hostModel) {
     await rename(temporary, path);
   };
   async function configured(request, signal, invokeHost, onProgress) {
-    if (request.action === 'local-library' || request.action === 'check') return run(request, signal);
+    if (['check', 'inspect', 'create', 'evaluate'].includes(request.action)) {
+      const { injectionDetails } = await readFeatures(library.home);
+      if (!injectionDetails) request = { ...request, injectionDetails };
+    }
+    if (['local-library', 'check', 'validate'].includes(request.action)) return run(request, signal);
     if (request.action === 'discover') {
       const { skillnet_api_url } = await read('settings.json', {});
       return run({ ...request, _settings: { skillnet_api_url } }, signal);
@@ -132,6 +146,27 @@ export function createWorkspace(ctx, run, library, hostModel) {
       await save('settings.json', values);
     });
     return configured({ action: 'settings' }, signal);
+  }
+  async function diagnose(args, signal) {
+    if (!(await readFeatures(library.home)).settingsDiagnostics) return null;
+    const allowed = ['environment', 'catalog', 'github', 'embedding', 'llm'];
+    const checks = args.checks ?? allowed.slice(0, 3);
+    if (!Array.isArray(checks) || checks.length > allowed.length || !checks.every(check => allowed.includes(check))) {
+      throw new Error('所选检查项无效。');
+    }
+    const stored = await read('settings.json', {});
+    const keys = [
+      ...(checks.includes('catalog') ? ['skillnet_api_url'] : []),
+      ...(checks.includes('github') ? ['github_token'] : []),
+      ...(checks.includes('embedding') ? ['embedding_api_key', 'embedding_base_url', 'embedding_model'] : []),
+      ...(checks.includes('llm') ? ['api_key', 'base_url', 'model'] : []),
+    ];
+    const settings = {};
+    for (const key of keys) {
+      const value = secrets.includes(key) ? (await ctx.credentials.resolve(credential(key)))?.value : stored[key];
+      if (value) settings[key] = value;
+    }
+    return run({ action: 'diagnose', checks: [...new Set(checks)], _settings: settings }, signal);
   }
   const workspaceState = () => read('workspace.json', { libraries: [] });
   async function connectPath(state, args, signal, select) {
@@ -290,7 +325,10 @@ export function createWorkspace(ctx, run, library, hostModel) {
   async function prepare(args, execution, capturedHost) {
     const action = args.action;
     if (!['analyze', 'route', 'create', 'evaluate'].includes(action)) throw new Error('未知的作业类型。');
-    const item = action === 'create' ? null : await selected(args);
+    const extras = ['create', 'evaluate'].includes(action) && (await readFeatures(library.home)).remoteEvaluateAndCreateExtras;
+    const staged = action === 'evaluate' && args.previewId !== undefined;
+    if (staged && !extras) throw new Error('当前未启用暂存包评估。');
+    const item = action === 'create' || staged ? null : await selected(args);
     const request = { action };
     let prior;
     if (action === 'analyze' && args.retryTaskId) {
@@ -346,8 +384,15 @@ export function createWorkspace(ctx, run, library, hostModel) {
       const content = args.input_type === 'conversation' && !args.content?.trim() ? (await hostModel.conversation(host?.sessionId || args.sessionId || execution.agent?.id, execution.signal)).content : args.content;
       request[field] = text(content, '内容');
       if (field === 'github_url' && !/^https:\/\/github\.com\/[^/]+\/[^/]+/.test(request[field])) throw new Error('请填写 GitHub 仓库地址。');
+      if (field === 'github_url' && extras && args.max_files !== undefined) {
+        if (!Number.isInteger(args.max_files) || args.max_files < 1 || args.max_files > 200) throw new Error('最多分析文件数应为 1 至 200。');
+        request.max_files = args.max_files;
+      }
     }
-    if (action === 'evaluate') {
+    if (staged) {
+      request.path = (await library.stagedPackage(args.previewId, execution.signal)).path;
+      request.previewId = args.previewId;
+    } else if (action === 'evaluate') {
       const data = await configured({ action: 'local-library', sourcePath: item.sourcePath, indexPath: item.indexPath }, execution.signal);
       const skill = data.source.skills.find(s => s.id === args.skillId);
       if (!skill) throw new Error('这个技能不在当前库中。');
@@ -537,7 +582,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
       const id = ctx.jobs.start({ kind: `skillnet-${action}`, label: `SkillNet ${actionNames[action]}${item ? ` / ${item.name}` : ''}`, owner: execution.agent?.id, outputLimitBytes: 24 * 1024,
         run(job) {
           const controller = new AbortController();
-          const record = { id: job.id, action, skillId: action === 'evaluate' ? args.skillId : undefined, retrievalMode: request.retrievalMode, query: request.query, owner: execution.agent?.id, libraryId: item?.id, sourcePath: item?.sourcePath, model: host?.selection, sessionId: host?.sessionId, modelSessions: [], status: 'running', startedAt: new Date().toISOString() };
+          const record = { id: job.id, action, skillId: action === 'evaluate' ? args.skillId : undefined, previewId: request.previewId, retrievalMode: request.retrievalMode, query: request.query, owner: execution.agent?.id, libraryId: item?.id, sourcePath: item?.sourcePath, model: host?.selection, sessionId: host?.sessionId, modelSessions: [], status: 'running', startedAt: new Date().toISOString() };
           if (relationHost) {
             record.profileReasoningEffort = relationHost.selection.reasoningEffort ?? 'default';
             record.relationReasoningEffort = record.profileReasoningEffort;
@@ -561,6 +606,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
                 ? await evaluatePackage(request, record, controller.signal, runModel)
                 : await configured(request, controller.signal, runModel, action === 'analyze' ? message => job.updateProgress(message) : undefined);
               record.status = 'completed';
+              if (action === 'route' && record.result?.skills) await recordUsage('route_recommended', record.result.skills.map(skill => usagePick(item, skill)));
             } catch (error) {
               initialized.reject(error);
               record.status = controller.signal.aborted ? 'killed' : 'failed';
@@ -591,7 +637,12 @@ export function createWorkspace(ctx, run, library, hostModel) {
     if (task.action !== 'create' || task.status !== 'completed') throw new Error('请选择已完成的创建作业。');
     const draft = task.result.drafts.find(d => d.name === args.name);
     if (!draft) throw new Error('草稿不存在。');
-    return library.prepareLocal(draft.path, signal);
+    const { draftEditAndDerive } = await readFeatures(library.home);
+    return library.prepareLocal(draft.path, signal, undefined, { draft: draftEditAndDerive });
+  }
+  async function editDraft(args, signal) {
+    if (!(await readFeatures(library.home)).draftEditAndDerive) return null;
+    return library.editDraft(args, signal);
   }
   async function reviewSample(execution) {
     let sample;
@@ -689,6 +740,135 @@ export function createWorkspace(ctx, run, library, hostModel) {
     }
     return expected;
   }
+  async function localSkillPackage(args, signal) {
+    const item = await selected(args);
+    const data = await configured({ action: 'local-library', sourcePath: item.sourcePath, indexPath: item.indexPath }, signal);
+    const skill = data.source.skills.find(value => value.id === args.skillId);
+    if (!skill) throw new Error('这个技能已不在当前库中，请刷新技能库。');
+    return { item, skill, expected: await skillSourcePath(item, skill) };
+  }
+  async function skillValidation(args, signal) {
+    if (!(await readFeatures(library.home)).profileScenariosAndValidation) return null;
+    const { expected } = await localSkillPackage(args, signal);
+    return configured({ action: 'validate', path: dirname(expected) }, signal);
+  }
+  async function previewLocal(args, signal) {
+    if (!(await readFeatures(library.home)).chatToolViews) return null;
+    const { item, skill, expected } = await localSkillPackage(args, signal);
+    if (same(item.sourcePath, join(library.home, 'skills'))) throw new Error('该技能已在个人库。');
+    return library.prepareLocal(dirname(expected), signal, { libraryId: item.id, skillId: skill.id });
+  }
+  const quickPick = (item, skill, reason) => ({ id: skill.id, name: skill.name,
+    description: String(skill.description || '').slice(0, 250), libraryId: item.id, libraryName: item.name,
+    ...(reason && { reason }) });
+  async function quickSkills(args = {}, signal) {
+    if (!(await readFeatures(library.home)).chatQuickEntries) return [];
+    const state = await workspaceState();
+    const personalPath = join(library.home, 'skills');
+    const rank = item => same(item.sourcePath, state.lastPath) ? 0 : same(item.sourcePath, personalPath) ? 1 : 2;
+    const ordered = [...state.libraries].sort((a, b) => rank(a) - rank(b));
+    const groups = await routeLibraryGroups(ordered, signal);
+    return groups.flatMap(({ item, skills }) => skills.map(skill => quickPick(item, skill)));
+  }
+  async function quickMatch(args, signal) {
+    if (!(await readFeatures(library.home)).chatQuickEntries) return null;
+    if (args.confirmed !== true) throw new Error('请先确认使用当前对话的模型。');
+    const query = text(args.query, '任务', 10_000);
+    const libraries = await listLibraries();
+    if (!libraries.length) return { skills: [] };
+    const host = await captureRouteModel({ signal }, args.sessionId);
+    let item = libraries[0];
+    if (libraries.length > 1) {
+      const groups = await routeLibraryGroups(libraries, signal);
+      const choice = await exploreLibraries(groups, { query, k: 5, combine: false },
+        (payload, modelSignal) => hostModel.invoke(host, payload, modelSignal), signal);
+      item = libraries.find(library => library.id === choice.libraryId);
+      if (!item) return { skills: [], reason: choice.reason };
+    }
+    const { request } = await prepare({ action: 'route', libraryId: item.id, query, k: 5, retrievalMode: 'auto' }, { signal }, host);
+    const result = await configured(request, signal, (payload, modelSignal) => hostModel.invoke(host, payload, modelSignal));
+    const { current } = await routeContext({ libraryId: item.id, retrievalMode: request.retrievalMode, result }, signal);
+    const skills = result.skills.flatMap(value => {
+      const skill = current.source.skills.find(skill => skill.id === value.skill_id);
+      return skill ? [quickPick(item, skill, value.reason)] : [];
+    });
+    await recordUsage('route_recommended', skills.map(skill => usagePick(item, skill)));
+    return { skills };
+  }
+  async function recordDraft(args, signal) {
+    if (!(await readFeatures(library.home)).libraryUsageSummary) return null;
+    if (!Array.isArray(args.skills) || args.skills.length > 20 || args.skills.some(skill => !skill?.libraryId || !skill.skillId)) {
+      throw new Error('技能记录无效。');
+    }
+    const picks = [];
+    for (const { libraryId, skillId } of args.skills) {
+      try {
+        const { item, skill } = await localSkillPackage({ libraryId, skillId }, signal);
+        picks.push(usagePick(item, skill));
+      } catch { signal?.throwIfAborted(); }
+    }
+    await recordUsage('draft_used', picks);
+    return { recorded: picks.length };
+  }
+  async function usageSummary(args, signal) {
+    if (!(await readFeatures(library.home)).libraryUsageSummary) return null;
+    const item = await selected(args);
+    const [data, usage, evaluated] = await Promise.all([
+      configured({ action: 'local-library', sourcePath: item.sourcePath, indexPath: item.indexPath }, signal),
+      usageStore.forLibrary(item.id, signal), taskStore.evaluationsBySkill(item.sourcePath),
+    ]);
+    const skills = data.source.skills;
+    const live = new Map(skills.map(skill => [skill.id, skill]));
+    const graphed = data.graph?.skills?.filter(skill => live.has(skill.skill_id)).length || 0;
+    const frequent = skills.flatMap(skill => {
+      const count = usage.get(skill.id)?.recent;
+      return count ? [{ id: skill.id, name: skill.name, count }] : [];
+    }).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    const unused = [];
+    for (const skill of skills) {
+      signal?.throwIfAborted();
+      if (usage.has(skill.id)) continue;
+      const path = await skillSourcePath(item, skill).catch(() => null);
+      const installed = path && await stat(dirname(path)).catch(() => null);
+      if (installed && unusedSince(usage.get(skill.id), installed.birthtimeMs)) unused.push({ id: skill.id, name: skill.name });
+    }
+    const pairs = (data.graph?.relations || []).flatMap((relation, index) => {
+      const a = live.get(relation.source), b = live.get(relation.target);
+      return relation.type === 'similar_to' && a && b ? [{ id: `relation-${index}`, source: a.name, target: b.name, explanation: relation.contexts?.[0]?.explanation }] : [];
+    });
+    return { total: skills.length, graphed, evaluated: skills.filter(skill => evaluated.has(skill.id)).length,
+      recorded: usage.size > 0, frequent, unused, pairs };
+  }
+  async function composeDraft(args, signal) {
+    if (!(await readFeatures(library.home)).graphComposeAndLocate) return null;
+    const ids = args.skillIds;
+    if (!Array.isArray(ids) || ids.length < 2 || ids.length > 5 || new Set(ids).size !== ids.length || ids.some(id => typeof id !== 'string')) {
+      throw new Error('请选择 2 至 5 个不同的技能。');
+    }
+    const item = await selected(args);
+    const current = await configured({ action: 'local-library', sourcePath: item.sourcePath, indexPath: item.indexPath }, signal);
+    const agent = await hostModel.agentFor(args.sessionId, signal);
+    const cwd = await ctx.workingDirectory.ensure(agent, signal);
+    const references = [];
+    for (const id of ids) {
+      const skill = current.source.skills.find(value => value.id === id);
+      if (!skill) throw new Error('技能列表已更新，请重新选择。');
+      const expected = await skillSourcePath(item, skill);
+      const { code, entry } = await library.resolveRouteSkill({ libraryId: item.id, skillId: id,
+        name: skill.name, expectedPath: expected, cwd, scope: agent, signal, invocation: 'userInvocable' });
+      if (code) {
+        const preview = await installPreview(item, skill, expected, code, signal);
+        return { ready: false, message: `技能「${skill.name}」：${loadingMessages[code] || loadingMessages.native_check_failed}`,
+          ...(entry?.path && { actualPath: entry.path }), ...(preview && { preview }) };
+      }
+      references.push('/' + (entry.name || skill.name));
+    }
+    signal?.throwIfAborted();
+    const scenario = typeof args.scenario === 'string' ? args.scenario.trim().slice(0, 1000) : '';
+    return { ready: true, sessionId: agent.id, usage: ids.map(id => usagePick(item, current.source.skills.find(skill => skill.id === id))),
+      prompt: [references.join(' '),
+      scenario ? `请按上述顺序使用这些技能。衔接场景：${scenario}` : '请按上述顺序使用这些技能。'].join('\n') };
+  }
   async function routePicks(item, current, picks) {
     return Promise.all(picks.map(async skill => {
       const local = current.source.skills.find(value => value.id === skill.skill_id);
@@ -712,6 +892,8 @@ export function createWorkspace(ctx, run, library, hostModel) {
   }
   async function finishRoute(agent, signal, messageId, items, response, cache, keys) {
     const result = await rememberRoute(agent, signal, messageId, items, response);
+    if (result.loaded.length) await recordUsage('route_loaded', result.loaded.map(skill => usagePick(result.library, skill)));
+    else if (result.skills.length) await recordUsage('route_recommended', result.skills.map(skill => usagePick(result.library, skill)));
     if (result.skills.length) {
       const entry = { response: result, pending: recentRoutes.get(agent) };
       for (const key of keys) cache.set(key, entry);
@@ -729,6 +911,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
   }
   function routeLoadIssue(skill, code, actualPath) {
     return { skillId: skill.skill_id, name: skill.name, code, message: loadingMessages[code] || loadingMessages.native_check_failed,
+      canInstallToPersonal: code === 'native_missing' && !same(dirname(skill.path), join(library.home, 'skills')),
       expectedPath: join(skill.path, 'SKILL.md'), ...(skill.library && { library: skill.library }),
       ...(actualPath ? { actualPath } : {}) };
   }
@@ -792,7 +975,10 @@ export function createWorkspace(ctx, run, library, hostModel) {
       ...(request.libraryScope && { libraryScope: request.libraryScope }),
       ...(request.libraries && { libraries: request.libraries }),
       ...(request.libraryReason && { libraryReason: request.libraryReason }),
-      skills, ...(usage !== undefined && { usage }), ...loading, next };
+      skills: skills.map(skill => {
+        const source = skill.library ?? item;
+        return { ...skill, libraryId: source?.id, libraryName: source?.name, sourcePath: skill.path };
+      }), ...(usage !== undefined && { usage }), ...loading, next };
   }
   async function packageVersions(skills, signal) {
     return Promise.all(skills.map(skill => library.sourcePackageVersion(join(skill.path, 'SKILL.md'), signal)));
@@ -963,6 +1149,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
       }
       const loading = await loadRouteSkills(pending.library, picks, agent, signal);
       const result = routeResponse(pending.library, pending, picks, undefined, loading);
+      if (loading.loaded.length) await recordUsage('route_loaded', loading.loaded.map(skill => usagePick(pending.library, skill)));
       if (loading.status === 'loaded') { recentRoutes.delete(agent); return result; }
       return { ...result, resumeId: pending.resumeId };
     });
@@ -983,20 +1170,16 @@ export function createWorkspace(ctx, run, library, hostModel) {
       '',
       handoff.query,
     ].join('\n');
-    return { ready: true, sessionId: handoff.sessionId, prompt };
+    return { ready: true, sessionId: handoff.sessionId, prompt, usage: handoff.skills.map(skill => usagePick({ id: handoff.libraryId }, skill)) };
   }
   async function installPreview(item, local, expected, code, signal) {
     if (same(item.sourcePath, join(library.home, 'skills')) || !['native_missing', 'native_path_mismatch'].includes(code)) return;
     return library.prepareLocal(dirname(expected), signal, { libraryId: item.id, skillId: local.id });
   }
   async function skillInConversation(args, signal) {
-    const item = await selected(args);
-    const current = await configured({ action: 'local-library', sourcePath: item.sourcePath, indexPath: item.indexPath }, signal);
-    const skill = current.source.skills.find(skill => skill.id === args.skillId);
-    if (!skill) throw new Error('这个技能已不在当前库中，请刷新技能库。');
+    const { item, skill, expected } = await localSkillPackage(args, signal);
     const agent = await hostModel.agentFor(args.sessionId, signal);
     const cwd = await ctx.workingDirectory.ensure(agent, signal);
-    const expected = await skillSourcePath(item, skill);
     return { item, skill, agent, cwd, expected };
   }
   async function skillStatus(args, signal) {
@@ -1019,12 +1202,21 @@ export function createWorkspace(ctx, run, library, hostModel) {
     const { entry, effectivePath, code } = await library.resolveRouteSkill({ libraryId: item.id, skillId: skill.id, name: skill.name,
       expectedPath: expected, cwd, scope: agent, signal, invocation: 'userInvocable' });
     if (code) {
+      if (args.allowCrossLibrary === true && ['native_missing', 'native_path_mismatch', 'installed_copy_unverified', 'installed_copy_stale'].includes(code)) {
+        signal?.throwIfAborted();
+        return {
+          ready: true, crossLibrary: true, sessionId: agent.id,
+          reference: `请读取并使用本地技能「${skill.name}」（${expected}）：`,
+          usage: [usagePick(item, skill)],
+          skill: { name: skill.name, path: expected, userInvocable: true, modelInvocable: false },
+        };
+      }
       const preview = args.preview === false ? undefined : await installPreview(item, skill, expected, code, signal);
       return { ready: false, code, message: loadingMessages[code] || loadingMessages.native_check_failed,
         ...(entry?.path ? { actualPath: entry.path } : {}), ...(preview ? { preview } : {}) };
     }
     signal?.throwIfAborted();
-    return { ready: true, sessionId: agent.id, reference: `/${entry.name || skill.name} `,
+    return { ready: true, sessionId: agent.id, reference: `/${entry.name || skill.name} `, usage: [usagePick(item, skill)],
       skill: { name: skill.name, path: effectivePath, userInvocable: true, modelInvocable: entry.invocation?.modelInvocable === true } };
   }
   async function prepareRouteHandoff(args, signal) {
@@ -1049,7 +1241,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
       skills.push({ ...skill, name: local.name, path: dirname(effectivePath) });
     }
     signal?.throwIfAborted();
-    return { ready: true, sessionId: agent.id, libraryName: item.name, query: task.query, skills };
+    return { ready: true, sessionId: agent.id, libraryId: item.id, libraryName: item.name, query: task.query, skills };
   }
   async function createDefault() {
     const sourcePath = join(library.home, 'skills');
@@ -1061,7 +1253,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
     return lastPath ? { sourcePath: lastPath } : createDefault();
   }
   const analysisConversation = createAnalysisConversation(ctx, { root, selected, configured, hostModel, locks });
-  return { configured, start, reviewSample, analysisConversation, routeConversation, continueConversationRoute, settings, listLibraries, connect, forget, tasks, getTask, latestEvaluation, publish, useRoute, routeDraft, useSkill, skillStatus, createDefault, createNamed, installTargets, install, config,
+  return { configured, start, reviewSample, analysisConversation, routeConversation, continueConversationRoute, settings, diagnose, listLibraries, connect, forget, tasks, getTask, latestEvaluation, publish, editDraft, useRoute, routeDraft, useSkill, skillStatus, skillValidation, previewLocal, composeDraft, quickSkills, quickMatch, recordDraft, usageSummary, createDefault, createNamed, installTargets, install, config,
     async cancel(args) { const task = await getTask(args.id); if (!['running', 'stopping'].includes(task.status)) return task; await ctx.jobs.kill(task.id, task.owner, '已从 SkillNet 面板取消'); return getTask(task.id); },
   };
 }

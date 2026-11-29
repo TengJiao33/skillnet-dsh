@@ -1,6 +1,8 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { ArchiveRestore, RefreshCw, Trash2 } from 'lucide-react'
 import { api } from './api'
+import { useFeatures } from './features'
+import { DiffView } from './DiffView'
 import { DialogHeader } from './DialogHeader'
 
 export type Installation = {
@@ -170,6 +172,7 @@ export function TrackInstalledSkillUpdate({ management, filePath }: { management
 export function InstalledSkillUpdate({ record, libraries, onUpdated }: {
   record: Installation, libraries: Connection[], onUpdated?: (record: UpdatedInstallation) => void | Promise<void>,
 }) {
+  const { discoverAndDialogPolish } = useFeatures()
   const [visible, setVisible] = useState(false)
   const [checking, setChecking] = useState(false)
   const [applying, setApplying] = useState(false)
@@ -226,18 +229,29 @@ export function InstalledSkillUpdate({ record, libraries, onUpdated }: {
     {visible && <dialog ref={dialog} className="dsh-use-dialog dsh-package-dialog" aria-labelledby={heading} onClose={close}
       onCancel={event => { if (writing.current) event.preventDefault() }}>
       <DialogHeader id={heading} title={`更新 ${record.name}`} disabled={applying} onClose={() => dialog.current?.close()} />
-      <div className="dsh-package-dialog-body dsh-package">
-        <p className="dsh-path dsh-path-chip" title={preview?.targetPath || record.path}>{preview?.targetPath || record.path}</p>
+      <div className="dsh-package-dialog-body dsh-package dsh-update-body">
+        <div className="dsh-update-meta">
+          <div className="dsh-update-meta-row">
+            <span>路径</span>
+            <code className="dsh-path-chip" title={preview?.targetPath || record.path}>{preview?.targetPath || record.path}</code>
+          </div>
+          {preview?.changes?.length ? <div className="dsh-update-meta-row">
+            <span>版本</span>
+            <span className="dsh-update-versions"><code title={preview.currentVersion}>{preview.currentVersion?.slice(0, 12) || '未记录'}</code> → <code title={preview.remoteVersion}>{preview.remoteVersion?.slice(0, 12) || '未记录'}</code></span>
+          </div> : null}
+        </div>
         {error && <p role="alert">{error}</p>}
         {checking && <p role="status">正在对比当前版本与原仓库…</p>}
         {preview?.status === 'unchanged' && <p role="status">{preview.message || '当前技能包与原仓库一致。'}</p>}
         {preview?.status === 'blocked' && <p role="alert">{preview.message || '当前技能包无法安全更新。'}</p>}
         {preview?.changes?.length ? <>
-          <p className="dsh-update-versions">包版本 <code title={preview.currentVersion}>{preview.currentVersion?.slice(0, 12) || '未记录'}</code> → <code title={preview.remoteVersion}>{preview.remoteVersion?.slice(0, 12) || '未记录'}</code></p>
-          <details><summary>文件变化（{preview.changes.length}）</summary><ul className="dsh-update-changes">{preview.changes.map(change => <li key={change.path}><span data-change={change.kind}>{updateKinds[change.kind]}</span><code>{change.path}</code></li>)}</ul></details>
-          {preview.currentSource !== undefined && preview.remoteSource !== undefined && <details><summary>对照技能说明</summary>
-            <h3>当前版本</h3><pre>{preview.currentSource}</pre><h3>远端版本</h3><pre>{preview.remoteSource}</pre>
-          </details>}
+          {preview.currentSource !== undefined && preview.remoteSource !== undefined && discoverAndDialogPolish
+            ? <DiffView before={preview.currentSource} after={preview.remoteSource}
+                header={<details className="dsh-update-files"><summary>变更文件 ({preview.changes.length})</summary><ul className="dsh-update-changes">{preview.changes.map(change => <li key={change.path}><span data-change={change.kind}>{updateKinds[change.kind]}</span><code>{change.path}</code></li>)}</ul></details>} />
+            : <>
+              <details className="dsh-update-files"><summary>文件变化（{preview.changes.length}）</summary><ul className="dsh-update-changes">{preview.changes.map(change => <li key={change.path}><span data-change={change.kind}>{updateKinds[change.kind]}</span><code>{change.path}</code></li>)}</ul></details>
+              {preview.currentSource !== undefined && preview.remoteSource !== undefined && <details><summary>对照技能说明</summary><h3>当前版本</h3><pre>{preview.currentSource}</pre><h3>远端版本</h3><pre>{preview.remoteSource}</pre></details>}
+            </>}
         </> : null}
         {preview?.status === 'ready' && preview.previewId && <footer className="dsh-row dsh-result-actions"><button type="button" className="primary-button" disabled={applying} onClick={() => void apply()}>{applying ? '正在更新…' : '备份并确认更新'}</button></footer>}
         {!checking && !applying && !preview && !updated && <button type="button" onClick={() => void check()}>重新检查</button>}

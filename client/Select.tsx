@@ -172,7 +172,7 @@ export function Select({ value, onValueChange, children, disabled, title, 'aria-
     <button ref={trigger} type="button" className={`sn-select${compact ? ' sn-select-compact' : ''}`} role="combobox"
       aria-label={label} aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? id : undefined}
       aria-activedescendant={searchPlaceholder ? undefined : activeId}
-      disabled={disabled || !allChoices.length} title={title || selected?.label}
+      disabled={disabled || !enabled.length} title={title || selected?.label}
       onClick={() => open ? setOpen(false) : show()} onKeyDown={keyDown}>
       <span className="sn-select-value">{selected?.label || '请选择'}</span><ChevronDown size={16} aria-hidden="true" />
     </button>

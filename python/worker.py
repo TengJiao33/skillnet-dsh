@@ -49,7 +49,9 @@ def execute(request):
         from document_preview import preview_document
         return preview_document(request)
     if action == "check":
-        return describe(Path(request["path"]))
+        return describe(Path(request["path"]), scan=request.get("injectionDetails", True))
+    if action == "validate":
+        return validate_package(Path(request["path"]))
 
     from skillnet_ai import SkillNetClient
     from skillnet_ai.core.validation import parse_frontmatter, validate_skill
@@ -63,6 +65,9 @@ def execute(request):
     if action == "settings":
         settings = resolve_settings()
         return {"fields": settings.public(), "checks": local_checks(settings)}
+    if action == "diagnose":
+        from diagnostics import diagnose
+        return diagnose(request)
     if action == "local-library":
         from skillnet_ai.web.library import read_library
         import hashlib
@@ -125,46 +130,71 @@ def execute(request):
         result = client.route(request["query"], index_dir=request["indexPath"], k=request.get("k", 5), backend=request.get("backend") or client.settings.explorer_backend, options=RouteOptions(timeout=300))
         return result.model_dump(mode="json")
     if action == "create":
+        def describe_draft(path):
+            return describe(Path(path), scan=request.get("injectionDetails", True))
+
         if request.get('_host_model'):
             from host_adapter import create
-            return create(request, lambda path: describe(Path(path)))
+            return create(request, describe_draft)
         kwargs = {"input_type": request.get("input_type", "prompt"), "output_dir": request["output_dir"]}
         for key in ("prompt", "trajectory_content", "github_url", "office_file"):
             if request.get(key):
                 kwargs[key] = request[key]
+        if kwargs.get("github_url") and "max_files" in request:
+            kwargs["max_files"] = request["max_files"]
         try:
             paths = client.create(**kwargs)
             if not paths:
                 raise ValueError('未生成技能草稿，请检查输入内容和模型返回后重试。')
-            return {"drafts": [{"path": path, **describe(Path(path))} for path in paths]}
+            return {"drafts": [{"path": path, **describe_draft(path)} for path in paths]}
         except Exception as exc:
             partial = getattr(exc, "created_paths", [])
             if not partial:
                 raise
             from skillnet_ai.core.config import redact
-            return {"drafts": [{"path": path, **describe(Path(path))} for path in partial], "warning": chinese_message(redact(str(exc)))}
+            return {"drafts": [{"path": path, **describe_draft(path)} for path in partial], "warning": chinese_message(redact(str(exc)))}
     if action == "evaluate":
         if request.get('_host_model'):
             from host_adapter import evaluate
             return evaluate(request)
-        return client.evaluate(request["path"], max_workers=2, cache_dir=request["cache_dir"])
+        result = client.evaluate(request["path"], max_workers=2, cache_dir=request["cache_dir"])
+        if request.get("injectionDetails", True) and result.get("prompt_injection_scan"):
+            from injection_details import describe_findings
+            describe_findings(result["prompt_injection_scan"])
+        return result
     if action in ("search", "discover"):
         browsing = action == "discover"
         query = "" if browsing else request.get("q", "")
         if not isinstance(query, str) or not browsing and not query.strip():
             raise ValueError("请输入搜索内容。")
         mode = "keyword" if browsing else request.get("mode", "keyword")
-        limit = 12 if browsing else request.get("limit", 5)
-        results = client.search(
-            q=query.strip(),
-            mode=mode,
-            limit=limit,
-            sort_by="stars" if browsing else request.get("sort_by", "relevance"),
-            threshold=request.get("threshold", 0.8),
-            category=request.get("category") or None,
-            page=request.get("page", 1),
-            min_stars=request.get("min_stars", 0),
-        )
+        limit = (18 if request.get("diverseBrowse") else 12) if browsing else request.get("limit", 5)
+        try:
+            results = client.search(
+                q=query.strip(),
+                mode=mode,
+                limit=limit,
+                sort_by="stars" if browsing else request.get("sort_by", "relevance"),
+                threshold=request.get("threshold", 0.8),
+                category=request.get("category") or None,
+                page=request.get("page", 1),
+                min_stars=request.get("min_stars", 0),
+            )
+        except Exception as exc:
+            if browsing and limit > 12 and any(code in str(exc) for code in ("504", "502", "503", "timed out", "Timeout")):
+                limit = 12
+                results = client.search(
+                    q=query.strip(),
+                    mode=mode,
+                    limit=limit,
+                    sort_by="stars",
+                    threshold=request.get("threshold", 0.8),
+                    category=request.get("category") or None,
+                    page=request.get("page", 1),
+                    min_stars=request.get("min_stars", 0),
+                )
+            else:
+                raise
         return {
             "query": query.strip(),
             "mode": mode,
@@ -182,10 +212,10 @@ def execute(request):
         # target_dir is supplied only by the host's owned staging service.
         if request.get("target_dir"):
             root = Path(download_skill(client, url, request["target_dir"]))
-            return describe(root, url)
+            return describe(root, url, scan=request.get("injectionDetails", True))
         with tempfile.TemporaryDirectory(prefix="dsh-skillnet-preview-") as temporary:
             root = Path(download_skill(client, url, temporary))
-            return describe(root, url)
+            return describe(root, url, scan=request.get("injectionDetails", True))
     if action == "file":
         root = Path(request["path"]).resolve()
         relative = request.get("file", "")
@@ -205,21 +235,37 @@ def execute(request):
     raise ValueError("未知的 SkillNet 操作。")
 
 
-def describe(root, url=None):
-    from skillnet_ai.core.validation import parse_frontmatter, validate_skill
-
+def validate_package(root):
+    from skillnet_ai.core.validation import validate_skill
     validation = validate_skill(root)
     for key in ('errors', 'warnings'):
         validation[key] = [chinese_message(message) for message in validation[key]]
+    return validation
+
+
+def describe(root, url=None, *, scan=True):
+    from skillnet_ai.core.validation import parse_frontmatter
+
+    validation = validate_package(root)
     source = (root / "SKILL.md").read_text(encoding="utf-8-sig")
-    return {
+    try:
+        metadata = parse_frontmatter(source)
+    except ValueError:
+        if validation["valid"]:
+            raise
+        metadata = {}
+    detail = {
         "url": url,
         "name": root.name,
         "source": source,
-        "metadata": parse_frontmatter(source),
+        "metadata": metadata,
         "files": sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()),
         "validation": validation,
     }
+    if scan:
+        from injection_details import scan_package
+        detail["security_scan"] = scan_package(root)
+    return detail
 
 
 def respond(line, local_service=False, route_service=False):
@@ -227,7 +273,7 @@ def respond(line, local_service=False, route_service=False):
         request = json.loads(line)
         if not isinstance(request, dict):
             raise ValueError("请求参数必须是 JSON 对象。")
-        if local_service and request.get('action') not in ('local-library', 'settings', 'check', 'analysis-plan', 'document-preview'):
+        if local_service and request.get('action') not in ('local-library', 'settings', 'check', 'validate', 'analysis-plan', 'document-preview'):
             raise ValueError('这个进程仅支持 SkillNet 本地操作。')
         if request.get('action') == 'local-library':
             request = {key: request[key] for key in ('action', 'sourcePath', 'indexPath') if key in request}

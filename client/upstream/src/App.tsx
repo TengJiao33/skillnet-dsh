@@ -7,6 +7,8 @@ import { relationLabel } from './data'
 import { SkillInspector, RelationInspector, SourceDialog } from './Inspectors'
 import { hasCustomAnalysisDirectory, useWorkspace } from './useWorkspace'
 import { GraphView } from './GraphView'
+import { useFeatures } from '../../features'
+import { upstreamGitHub } from '../../WorkbenchPolish'
 import { firstConnectedSkill } from './selection'
 import { Select } from '../../Select'
 import { DialogHeader } from '../../DialogHeader'
@@ -49,7 +51,9 @@ export interface WorkbenchContext {
   dataset: Dataset
   selectedSkill: Skill | undefined
   selectSkill: (id: string) => void
+  selectRelation: (id: string) => void
   showGraph: () => void
+  locateSkills: (ids: string[]) => void
   refresh: () => void
 }
 
@@ -95,8 +99,11 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
   const [selectedRelationId, setSelectedRelationId] = useState<string | null>(null)
   const [evidenceSource, setEvidenceSource] = useState<{ skill: Skill, line: number | null } | null>(null)
   const [query, setQuery] = useState('')
+  const { workbenchPolish, graphComposeAndLocate } = useFeatures()
   const [depth, setDepth] = useState<1 | 2>(1)
   const [viewMode, setViewMode] = useState<'graph' | 'list'>('graph')
+  const [highlight, setHighlight] = useState<{ collection: string, ids: string[] } | null>(null)
+  const located = graphComposeAndLocate && highlight?.collection === collection ? highlight.ids : undefined
   const [relationQuery, setRelationQuery] = useState('')
   const [relationType, setRelationType] = useState<'all' | 'compose_with' | 'similar_to'>('all')
   const fileInput = useRef<HTMLInputElement>(null)
@@ -262,12 +269,22 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
   const showWorkbench = !restoring && collection !== 'personal' && !emptyLocalLibrary
   const currentLibrary = localLibraries.find((item) => item.id === collection)
   const analysisLibrary = currentLibrary && (!compactControls || hasCustomAnalysisDirectory(currentLibrary)) ? currentLibrary : undefined
-  const workbenchContext: WorkbenchContext = { library: currentLibrary, localData, dataset, selectedSkill, selectSkill,
+  const workbenchContext: WorkbenchContext = { library: currentLibrary, localData, dataset, selectedSkill, selectSkill, selectRelation,
     showGraph: () => {
       setViewMode('graph')
       requestAnimationFrame(() => graphCanvas.current?.scrollIntoView({ block: 'nearest' }))
     },
+    locateSkills: ids => {
+      const visibleIds = [...new Set(ids)].filter(id => dataset.skills.some(skill => skill.id === id))
+      if (!graphComposeAndLocate || !visibleIds.length) return
+      setHighlight({ collection, ids: visibleIds })
+      setViewMode('graph'); selectSkill(visibleIds[0])
+    },
     refresh: () => { if (currentLibrary) void openLocalLibrary(currentLibrary) } }
+  const visibleGraph = located?.length ? { ...graphDataset, skills: [...new Map([
+    ...graphDataset.skills.map(skill => [skill.id, skill] as const),
+    ...dataset.skills.filter(skill => located.includes(skill.id)).map(skill => [skill.id, skill] as const),
+  ]).values()] } : graphDataset
 
   return (
     <div className={`app-shell${compactControls ? ' compact-workbench' : ''}`}>
@@ -278,14 +295,14 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
           </a>
           <div className="header-spacer" />
           {headerActions}
-          <a
+          {!workbenchPolish && <a
             className="header-link"
-            href="https://github.com/zjunlp/SkillNet"
+            href={upstreamGitHub}
             target="_blank"
             rel="noreferrer"
           >
             GitHub <ArrowRight size={14} />
-          </a>
+          </a>}
         </div>
       </header>
 
@@ -598,51 +615,35 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
               <div className="graph-panel">
                 <div className="panel-title graph-panel-title">
                   <strong>关系视图</strong>
-                  {renderGraphActions?.(workbenchContext)}
-                  {relationDataset.kind === 'snapshot' && (
-                    <div className="graph-view-controls">
-                      <div className="graph-tools">
-                        <button
-                          type="button"
-                          className={viewMode === 'graph' ? 'is-on' : ''}
-                          onClick={() => setViewMode('graph')}
-                          aria-pressed={viewMode === 'graph'}
-                        >
-                          网图
-                        </button>
-                        <button
-                          type="button"
-                          className={viewMode === 'list' ? 'is-on' : ''}
-                          onClick={() => setViewMode('list')}
-                          aria-pressed={viewMode === 'list'}
-                        >
-                          列表
-                        </button>
-                      </div>
-                      {viewMode === 'graph' && (
+                  <div className="graph-panel-actions">
+                    {renderGraphActions?.(workbenchContext)}
+                    {relationDataset.kind === 'snapshot' && (
+                      <div className="graph-view-controls">
                         <div className="graph-tools">
                           <button
                             type="button"
-                            className={depth === 1 ? 'is-on' : ''}
-                            onClick={() => setDepth(1)}
-                            aria-pressed={depth === 1}
+                            className={viewMode === 'graph' ? 'is-on' : ''}
+                            onClick={() => setViewMode('graph')}
+                            aria-pressed={viewMode === 'graph'}
                           >
-                            一跳
+                            网图
                           </button>
                           <button
                             type="button"
-                            className={depth === 2 ? 'is-on' : ''}
-                            onClick={() => setDepth(2)}
-                            aria-pressed={depth === 2}
+                            className={viewMode === 'list' ? 'is-on' : ''}
+                            onClick={() => setViewMode('list')}
+                            aria-pressed={viewMode === 'list'}
                           >
-                            两跳
+                            列表
                           </button>
                         </div>
-                      )}
-                    </div>
-                  )}
+                      </div>
+                    )}
+                  </div>
                 </div>
                 {renderGraphResult?.(workbenchContext)}
+                {located && <div className="dsh-graph-located"><span>正在显示匹配结果（{located.length} 项）</span>
+                  <button type="button" onClick={() => setHighlight(null)}>清除</button></div>}
                 {relationDataset.kind === 'snapshot' && (
                   <div className="graph-subtitle">
                     {viewMode === 'list' && <span>{relationRows.length} 条关系</span>}
@@ -665,13 +666,31 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
                       </Select>
                     </label>
                     {viewMode === 'graph' && (
-                      <span className="graph-limit">
-                        {relationDataset.relations.length ? <>最多 {depth === 1 ? 10 : 16} 个相邻技能，全部关系见列表</> : '暂无已识别关系'}
-                      </span>
+                      <>
+                        <div className="graph-tools graph-depth-tools">
+                          <button
+                            type="button"
+                            className={depth === 1 ? 'is-on' : ''}
+                            onClick={() => setDepth(1)}
+                            aria-pressed={depth === 1}
+                          >
+                            一跳
+                          </button>
+                          <button
+                            type="button"
+                            className={depth === 2 ? 'is-on' : ''}
+                            onClick={() => setDepth(2)}
+                            aria-pressed={depth === 2}
+                          >
+                            两跳
+                          </button>
+                        </div>
+                        <span className="graph-limit">{relationDataset.relations.length ? <>最多 {depth === 1 ? 10 : 16} 个相邻技能，全部关系见列表</> : '暂无已识别关系'}</span>
+                      </>
                     )}
                   </div>
                 )}
-                {relationDataset.kind === 'source' ? (
+                {relationDataset.kind === 'source' && !located ? (
                   <div className="graph-empty">
                     <strong>
                       {localData?.analysisStatus === 'error'
@@ -684,12 +703,13 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
                   </div>
                 ) : viewMode === 'graph' ? (
                   <div className="graph-canvas" ref={graphCanvas}>
-                    {graphFocus && (
+                    {(graphFocus || (located && selectedSkill)) && (
                       <GraphView
-                        dataset={graphDataset}
-                        selectedSkillId={graphFocus.id}
+                        dataset={visibleGraph}
+                        selectedSkillId={located?.[0] || graphFocus!.id}
                         selectedRelationId={selectedRelationId}
-                        depth={depth}
+                        depth={depth === 2 ? 2 : 1}
+                        highlighted={located}
                         onSelectSkill={selectSkill}
                         onSelectRelation={selectRelation}
                       />
@@ -777,6 +797,7 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
                 ) : (
                   selectedSkill && (
                     <SkillInspector
+                      libraryId={localData?.source.skills.some(skill => skill.id === selectedSkill.id) ? currentLibrary?.id.replace(/^local:/, '') : undefined}
                       actions={renderSkillActions?.(workbenchContext)}
                       result={renderSkillResult?.(workbenchContext)}
                       skill={selectedSkill}

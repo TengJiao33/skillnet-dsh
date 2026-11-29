@@ -96,6 +96,134 @@ async function evaluationFixture(t, host, names) {
   return f;
 }
 
+test('M2 validates a registered package only when enabled without reading model settings', async t => {
+  const f = await evaluationFixture(t, undefined, ['fixture']);
+  const args = { libraryId: f.item.id, skillId: 'fixture' };
+  f.requests.length = 0;
+  await f.workspace.skillValidation(args);
+  assert.deepEqual(f.requests.map(request => request.action), ['local-library', 'validate']);
+  assert.equal(f.requests[1].path, join(f.path, 'fixture'));
+  const path = join(f.home, 'skillnet', 'settings.json');
+  await writeFile(path, JSON.stringify({ features: { m2: false } }));
+  f.requests.length = 0;
+  assert.equal(await f.workspace.skillValidation(args), null);
+  assert.deepEqual(f.requests, []);
+});
+
+test('M3 evaluates staging without a library and validates the GitHub file limit', async t => {
+  const f = await evaluationFixture(t, undefined, ['fixture']);
+  const library = createLibrary(async request => {
+    assert.equal(request.action, 'check');
+    return { name: 'fixture', validation: { valid: true } };
+  }, {}, { dshHome: f.home });
+  const { previewId } = await library.prepareLocal(join(f.path, 'fixture'));
+  const settingsFile = join(f.home, 'skillnet', 'settings.json');
+  const saved = JSON.parse(await readFile(settingsFile, 'utf8'));
+  const inputs = [];
+  const workspace = createWorkspace(f.ctx, async request => {
+    if (request.action === 'settings') return { fields: { api_key: { value: true } } };
+    inputs.push(request);
+    return { safety: { level: 'Good' } };
+  }, library);
+  const stage = await workspace.start({ action: 'evaluate', previewId });
+  await f.ctx.jobs.get(stage.id).hooks.done;
+  const completed = await workspace.getTask(stage.id);
+  assert.equal(completed.previewId, previewId);
+  assert.equal(completed.status, 'completed');
+  assert.equal(inputs[0].path, join(f.home, 'skillnet', 'staging', previewId, 'fixture'));
+  const github = { action: 'create', input_type: 'github', content: 'https://github.com/demo/fixture' };
+  await assert.rejects(workspace.start({ ...github, max_files: 201 }), /1 至 200/);
+  const create = await workspace.start({ ...github, max_files: 12 });
+  await f.ctx.jobs.get(create.id).hooks.done;
+  assert.equal(inputs.at(-1).max_files, 12);
+  await writeFile(settingsFile, JSON.stringify({ ...saved, features: { m3: false } }));
+  await assert.rejects(workspace.start({ action: 'evaluate', previewId }), /未启用暂存包评估/);
+  const original = await workspace.start({ ...github, max_files: 12 });
+  await f.ctx.jobs.get(original.id).hooks.done;
+  assert.equal(inputs.at(-1).max_files, undefined);
+});
+
+test('M4 diagnostics default to free checks and resolve only credentials required for explicitly requested checks', async t => {
+  const f = await fixture(t);
+  const seen = [];
+  f.ctx.credentials.resolve = name => { seen.push(name); return undefined; };
+  f.requests.length = 0;
+  await f.workspace.diagnose({});
+  assert.deepEqual(f.requests[0].checks, ['environment', 'catalog', 'github']);
+  assert.deepEqual(seen, ['DSH_SKILLNET_GITHUB_TOKEN']);
+  await f.workspace.diagnose({ checks: ['embedding', 'embedding'] });
+  assert.deepEqual(f.requests[1].checks, ['embedding']);
+  assert.deepEqual(seen, ['DSH_SKILLNET_GITHUB_TOKEN', 'DSH_SKILLNET_EMBEDDING_API_KEY']);
+  await assert.rejects(f.workspace.diagnose({ checks: ['unknown'] }), /检查项无效/);
+  await writeFile(join(f.home, 'skillnet', 'settings.json'), JSON.stringify({ features: { m4: false } }));
+  assert.equal(await f.workspace.diagnose({ checks: ['llm'] }), null);
+  assert.equal(f.requests.length, 2);
+});
+
+test('M8 stages only a resolved skill in a connected independent library and respects the flag', async t => {
+  const f = await fixture(t, undefined, []);
+  const source = join(f.home, 'independent');
+  const path = join(source, 'fixture', 'SKILL.md');
+  await mkdir(join(source, 'fixture'), { recursive: true });
+  await writeFile(path, 'fixture');
+  const library = { home: f.home, prepareLocal: async (path, _signal, origin) => ({ path, origin }) };
+  const workspace = createWorkspace(f.ctx, async () => ({ source: { skills: [{ id: 'fixture', path }] } }), library);
+  const { connection } = await workspace.connect({ sourcePath: source });
+  const args = { libraryId: connection.id, skillId: 'fixture' };
+  assert.deepEqual(await workspace.previewLocal(args), { path: join(source, 'fixture'), origin: args });
+  await assert.rejects(workspace.previewLocal({ ...args, skillId: 'elsewhere' }), /不在当前库/);
+  await writeFile(join(f.home, 'skillnet', 'settings.json'), JSON.stringify({ features: { m8: false } }));
+  assert.equal(await workspace.previewLocal(args), null);
+});
+
+test('M9 hands off ordered native skill references only after every skill is available', async t => {
+  const f = await evaluationFixture(t, { agentFor: async id => ({ id }) }, ['first', 'second']);
+  f.ctx.workingDirectory = { ensure: async () => f.home };
+  const args = { libraryId: f.item.id, skillIds: ['second', 'first'], sessionId: 'session', scenario: '按顺序核对' };
+  f.useNative({ get: async name => ({ name, path: join(f.path, name, 'SKILL.md'), invocation: { userInvocable: true } }) });
+  const ready = await f.workspace.composeDraft(args);
+  assert.equal(ready.sessionId, 'session');
+  assert.match(ready.prompt, /^\/second \/first\n.*按顺序核对/);
+  f.useNative({ get: async name => name === 'first' ? undefined : { name, path: join(f.path, name, 'SKILL.md'), invocation: { userInvocable: true } } });
+  const blocked = await f.workspace.composeDraft(args);
+  assert.equal(blocked.ready, false);
+  assert.equal(blocked.prompt, undefined);
+  await assert.rejects(f.workspace.composeDraft({ ...args, skillIds: ['first', 'first'] }), /不同的技能/);
+  await writeFile(join(f.home, 'skillnet', 'settings.json'), JSON.stringify({ features: { m9: false } }));
+  assert.equal(await f.workspace.composeDraft(args), null);
+});
+
+test('M10 quick skills expose only summary fields and matching requires confirmation', async t => {
+  const f = await evaluationFixture(t, undefined, ['fixture']);
+  const signal = new AbortController().signal;
+  const [candidate] = await f.workspace.quickSkills({}, signal);
+  assert.deepEqual(Object.keys(candidate).sort(), ['description', 'id', 'libraryId', 'libraryName', 'name'].sort());
+  assert.equal(candidate.id, 'fixture');
+  await assert.rejects(f.workspace.quickMatch({ query: 'fixture' }, signal), /先确认/);
+  await writeFile(join(f.home, 'skillnet', 'settings.json'), JSON.stringify({ features: { m10: false } }));
+  assert.deepEqual(await f.workspace.quickSkills({}, signal), []);
+  assert.equal(await f.workspace.quickMatch({ query: 'fixture', confirmed: true }, signal), null);
+});
+
+test('M11 shows linked skill usage and neither writes nor loads usage data when disabled', async t => {
+  const f = await evaluationFixture(t, undefined, ['fixture']);
+  assert.equal((await f.workspace.usageSummary({ libraryId: f.item.id })).recorded, false);
+  await f.workspace.recordDraft({ skills: [{ libraryId: f.item.id, skillId: 'fixture' }] });
+  const result = await f.workspace.usageSummary({ libraryId: f.item.id });
+  assert.equal(result.total, 1);
+  assert.deepEqual(result.frequent, [{ id: 'fixture', name: 'fixture', count: 1 }]);
+  await writeFile(join(f.home, 'skillnet', 'settings.json'), JSON.stringify({ features: { m11: false } }));
+  assert.equal(await f.workspace.recordDraft({ skills: [{ libraryId: f.item.id, skillId: 'fixture' }] }), null);
+  assert.equal(await f.workspace.usageSummary({ libraryId: f.item.id }), null);
+  assert.equal((await readFile(join(f.home, 'skillnet', 'usage.jsonl'), 'utf8')).trim().split('\n').length, 1);
+});
+
+test('M12 rejects editing via a disabled feature before touching any staging data', async t => {
+  const f = await fixture(t);
+  await writeFile(join(f.home, 'skillnet', 'settings.json'), JSON.stringify({ features: { m12: false } }));
+  assert.equal(await f.workspace.editDraft({ previewId: 'missing', source: 'anything' }), null);
+});
+
 test('single evaluations bind supporting files and prefer a completed result for the current package version', async t => {
   const f = await evaluationFixture(t, undefined, ['fixture']);
   const args = { libraryId: f.item.id, skillId: 'fixture' };

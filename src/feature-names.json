@@ -1,0 +1,16 @@
+{
+  "injectionDetails": "m1",
+  "profileScenariosAndValidation": "m2",
+  "remoteEvaluateAndCreateExtras": "m3",
+  "settingsDiagnostics": "m4",
+  "enhancedGraphView": "m5",
+  "workbenchPolish": "m6",
+  "discoverAndDialogPolish": "m7",
+  "chatToolViews": "m8",
+  "graphComposeAndLocate": "m9",
+  "chatQuickEntries": "m10",
+  "libraryUsageSummary": "m11",
+  "draftEditAndDerive": "m12",
+  "runtimeBootstrapWizard": "m13",
+  "i18nFollowHost": "m14"
+}

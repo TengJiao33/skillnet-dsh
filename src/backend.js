@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const protocolLimit = 24 * 1024 * 1024;
-const localActions = new Set(['local-library', 'settings', 'check', 'analysis-plan']);
+const localActions = new Set(['local-library', 'settings', 'check', 'validate', 'analysis-plan']);
 const sendLine = (handle, value) => new Promise((resolve, reject) => {
   handle.stdin.write(JSON.stringify(value) + '\n', 'utf8', error => error ? reject(error) : resolve());
 });

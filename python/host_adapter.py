@@ -548,7 +548,11 @@ def evaluate(request):
     original = evaluator.chat_completion
     try:
         evaluator.chat_completion = completion
-        return host_client(request).evaluate(request['path'], max_workers=2, cache_dir=request['cache_dir'])
+        result = host_client(request).evaluate(request['path'], max_workers=2, cache_dir=request['cache_dir'])
+        if request.get("injectionDetails", True) and result.get("prompt_injection_scan"):
+            from injection_details import describe_findings
+            describe_findings(result["prompt_injection_scan"])
+        return result
     finally:
         evaluator.chat_completion = original
 
@@ -574,7 +578,8 @@ def create(request, describe):
         elif kind == 'trajectory':
             paths = creator.create_from_trajectory(request['trajectory_content'], output_dir=target)
         elif kind == 'github':
-            paths = creator.create_from_github(request['github_url'], output_dir=target, api_token=request.get('_settings', {}).get('github_token'))
+            paths = creator.create_from_github(request['github_url'], output_dir=target,
+                api_token=request.get('_settings', {}).get('github_token'), max_files=request.get('max_files', 50))
         else:
             raise ValueError('不支持的创建来源。')
         if not paths:
