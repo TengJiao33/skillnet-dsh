@@ -292,6 +292,7 @@ export function registerChatQuickEntries(context: any, _css?: string) {
       .dsh-skillnet-popover input { width:100%; box-sizing:border-box; font:inherit; color:inherit; padding:7px 10px;
         border:1px solid var(--dsw-alias-border-l2,#dce6e9); border-radius:8px; background:var(--dsw-alias-bg-base,#fbfdfd); outline:none; }
       .dsh-skillnet-popover input:focus { border-color:#078b6b; box-shadow:0 0 0 2px rgba(7,139,107,.16); }
+      body[data-ds-dark-theme] .dsh-skillnet-popover input:focus { border-color:#5cc4a5; box-shadow:0 0 0 2px rgba(92,196,165,.2); }
       .dsh-skillnet-quick-libs { display:flex; align-items:center; gap:6px; overflow-x:auto; padding-bottom:2px; scrollbar-width:thin; }
       .dsh-skillnet-quick-libs button { flex:none; display:inline-flex; align-items:center; gap:5px; padding:4px 9px;
         border:1px solid var(--dsw-alias-border-l2,#dce6e9); border-radius:99px; background:transparent;
@@ -299,13 +300,15 @@ export function registerChatQuickEntries(context: any, _css?: string) {
       .dsh-skillnet-quick-libs button span { opacity:.7; font-size:11px; font-variant-numeric:tabular-nums; }
       .dsh-skillnet-quick-libs button:hover { background:var(--dsw-alias-interactive-bg-hover,#f0f7f5); color:var(--dsw-alias-label-primary,#223744); }
       .dsh-skillnet-quick-libs button[aria-pressed="true"] { border-color:#078b6b; background:rgba(7,139,107,.1); color:#078b6b; }
-      body[data-ds-dark-theme] .dsh-skillnet-quick-libs button[aria-pressed="true"] { border-color:#50c4a8; background:rgba(80,196,168,.16); color:#7ee0c6; }
+      body[data-ds-dark-theme] .dsh-skillnet-quick-libs button[aria-pressed="true"] { border-color:rgba(92,196,165,.34); background:rgba(74,186,154,.14); color:#5cc4a5; }
       .dsh-skillnet-quick-match { display:grid; gap:10px; }
       .dsh-skillnet-quick-match-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; }
       .dsh-skillnet-quick-match-bar small { color:var(--dsw-alias-label-tertiary,#6b808c); font-size:12px; }
       .dsh-skillnet-quick-primary { border:1px solid #078b6b; border-radius:7px; padding:6px 12px; background:#078b6b; color:#fff;
         font:inherit; font-weight:500; cursor:pointer; }
       .dsh-skillnet-quick-primary:hover:not(:disabled) { background:#067a5f; border-color:#067a5f; }
+      body[data-ds-dark-theme] .dsh-skillnet-quick-primary { border-color:#1d7660; background:#1d7660; color:#e9f5f1; }
+      body[data-ds-dark-theme] .dsh-skillnet-quick-primary:hover:not(:disabled) { border-color:#238a71; background:#238a71; }
       .dsh-skillnet-quick-primary:disabled { opacity:.5; cursor:default; }
       .dsh-skillnet-quick-items { display:grid; max-height:280px; gap:2px; overflow:auto; margin-inline:-4px; padding-inline:4px; }
       .dsh-skillnet-quick-row { display:flex; align-items:center; gap:8px; width:100%; border:0; border-radius:8px; padding:7px 8px;
@@ -319,6 +322,7 @@ export function registerChatQuickEntries(context: any, _css?: string) {
       .dsh-skillnet-quick-check { flex:none; width:16px; height:16px; border-radius:4px; border:1px solid var(--dsw-alias-border-l2,#c4d4d9);
         display:grid; place-items:center; font-size:11px; color:#fff; }
       .dsh-skillnet-quick-row[data-selected="true"] .dsh-skillnet-quick-check { background:#078b6b; border-color:#078b6b; }
+      body[data-ds-dark-theme] .dsh-skillnet-quick-row[data-selected="true"] .dsh-skillnet-quick-check { background:#1d7660; border-color:#1d7660; }
       .dsh-skillnet-quick-empty,.dsh-skillnet-quick-status,.dsh-skillnet-quick-error { margin:0; font-size:12px; }
       .dsh-skillnet-quick-empty,.dsh-skillnet-quick-status { color:var(--dsw-alias-label-secondary,#5d7380); padding:4px 2px; }
       .dsh-skillnet-quick-error { color:var(--dsw-alias-state-error-primary,#a7503c); padding:4px 2px; }

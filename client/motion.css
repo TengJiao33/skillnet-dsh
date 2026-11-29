@@ -53,8 +53,8 @@
 
 body[data-ds-dark-theme] .skillnet-shell .edge-flow.compose_with,
 body[data-ds-dark-theme] .skillnet-shell .graph-edge.compose_with .edge-flow {
-  stroke: #34d399;
-  filter: drop-shadow(0 0 3px rgba(52, 211, 153, 0.38));
+  stroke: var(--sn-accent);
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--sn-accent) 42%, transparent));
 }
 
 body[data-ds-dark-theme] .skillnet-shell .edge-flow.similar_to,

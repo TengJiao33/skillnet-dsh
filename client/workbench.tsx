@@ -4,7 +4,11 @@ import { AlertCircle, ArrowUpRight, BarChart3, Check, History, ListChecks, Loade
 import { DialogHeader } from './DialogHeader'
 import App from './upstream/src/App'
 import type { WorkbenchContext } from './upstream/src/App'
-import { api } from './api'
+import { api, ApiError } from './api'
+import { EmbeddingSetupDialog } from './EmbeddingSetupDialog'
+import type { EmbeddingSetupMode } from './EmbeddingSetupDialog'
+import { embeddingSummary, settingsUpdated } from './embeddingPresets'
+import type { EmbeddingSummary } from './embeddingPresets'
 import { Select } from './Select'
 import { useFeatures } from './features'
 import { UsageDialog } from './UsageDialog'
@@ -201,7 +205,8 @@ function LibraryTaskDialog({ heading, libraryName, onClose, children, open = tru
 export function LibraryWorkbench({ logo, headerActions, active, target, onTarget, onUseSkill, onRouteDraft, onDiscover, onCreate, onDerive }: { logo: string, headerActions: ReactNode, active: boolean, target: ModelTarget, onTarget: (value: ModelTarget) => void, onUseSkill: (selection: SkillDraft) => void, onRouteDraft: (selection: RouteDraft) => void, onDiscover: () => void, onCreate: () => void, onDerive?: (source: string) => void }) {
   const { graphComposeAndLocate, libraryUsageSummary, draftEditAndDerive } = useFeatures()
   const [usage, setUsage] = useState<WorkbenchContext | null>(null)
-  const [retrievalMode, setRetrievalMode] = useState<'auto' | 'model' | 'vector'>('auto')
+  const [embedding, setEmbedding] = useState<EmbeddingSummary>()
+  const [embeddingSetup, setEmbeddingSetup] = useState<{ mode: EmbeddingSetupMode, context?: WorkbenchContext } | null>(null)
   const [latest, setLatest] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<Record<string, boolean>>({})
   const [running, setRunning] = useState<Record<string, boolean>>({})
@@ -229,6 +234,21 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
   const queryInput = useRef<HTMLInputElement>(null)
   const installations = useInstallationManagement(active, name => announce(`已卸载 ${name}。可在「管理」的「已移除技能」中恢复。`))
   useEffect(() => () => clearTimeout(noticeTimer.current), [])
+  useEffect(() => {
+    if (!active) return
+    let controller: AbortController | undefined
+    function refresh() {
+      controller?.abort()
+      const request = new AbortController()
+      controller = request
+      void api('settings', {}, request.signal).then(value => {
+        if (!request.signal.aborted) setEmbedding(embeddingSummary(value))
+      }).catch(() => {})
+    }
+    refresh()
+    window.addEventListener(settingsUpdated, refresh)
+    return () => { controller?.abort(); window.removeEventListener(settingsUpdated, refresh) }
+  }, [active])
   function clearNotice() {
     clearTimeout(noticeTimer.current)
     setNotice(null)
@@ -242,10 +262,17 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
     setNotice({ key, text, failed })
     noticeTimer.current = setTimeout(() => setNotice(null), 3500)
   }
-  async function start(context: WorkbenchContext, action: WorkbenchAction, { retryTaskId, query }: { retryTaskId?: string, query?: string } = {}) {
+  function configureFor(context: WorkbenchContext) {
+    setEmbeddingSetup({ mode: context.localData?.analysis ? 'update' : 'build', context })
+  }
+  async function start(context: WorkbenchContext, action: WorkbenchAction, { retryTaskId, query, confirmedEmbedding = false }: { retryTaskId?: string, query?: string, confirmedEmbedding?: boolean } = {}) {
     if (!context.library || (action === 'route' && !query)) return
     const key = jobKey(context, action)
     if (starting.current.has(key) || running[key]) return
+    if (action === 'analyze' && !retryTaskId && !confirmedEmbedding && embedding?.configured === false) {
+      configureFor(context)
+      return
+    }
     starting.current.add(key); setBusy(value => ({ ...value, [key]: true })); setErrors(value => ({ ...value, [key]: '' })); setNotices(value => ({ ...value, [key]: '' }))
     try {
       const libraryId = context.library.id.replace(/^local:/, '')
@@ -253,7 +280,7 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
         : action === 'evaluate-batch' ? { libraryId, ...(retryTaskId ? { retryTaskId } : {
           batchMode, sessionId: target.sessionId, modelSource: target.modelSource === 'sdk' ? 'sdk' : 'host',
         }) }
-        : { sourcePath: context.library.sourcePath, ...(action === 'analyze' ? { retrievalMode, retryTaskId } : { skillId: context.selectedSkill?.id }) }
+        : { sourcePath: context.library.sourcePath, ...(action === 'analyze' ? { retryTaskId } : { skillId: context.selectedSkill?.id }) }
       const task = await api('start', { ...(action === 'evaluate-batch' ? {} : target), action, ...input })
       if (task.upToDate) {
         if (action === 'analyze') announce(task.message || '图谱已是最新。', key)
@@ -263,8 +290,15 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
       if (action === 'analyze') startedGraphs.current.add(task.id)
       setLatest(value => ({ ...value, [key]: task.id }))
       setRunning(value => ({ ...value, [key]: true }))
-    } catch (e: any) {
-      setErrors(value => ({ ...value, [key]: e.message }))
+    } catch (cause) {
+      if (action === 'analyze' && !retryTaskId && cause instanceof ApiError && cause.code === 'EMBEDDING_REQUIRED') {
+        const fresh = await api('settings').then(embeddingSummary).catch(() => undefined)
+        setEmbedding(fresh || (embedding && { ...embedding, hasKey: false, configured: false }))
+        configureFor(context)
+        return
+      }
+      const message = cause instanceof Error ? cause.message : '无法启动作业。'
+      setErrors(value => ({ ...value, [key]: message }))
       if (action === 'analyze') announce('无法启动建图。详情见建图记录。', key, true)
     }
     finally { starting.current.delete(key); setBusy(value => ({ ...value, [key]: false })) }
@@ -285,6 +319,7 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
         onLocate={graphComposeAndLocate && action === 'route' ? ids => { setMatchingOpen(false); context.locateSkills(ids) } : undefined}
         onRetryProfiles={() => void start(context, 'analyze')}
         onRetryRelations={id => void start(context, 'analyze', { retryTaskId: id })}
+        onConfigureEmbedding={action === 'analyze' ? () => setEmbeddingSetup({ mode: 'configure' }) : undefined}
         onRetryBatch={id => void start(context, 'evaluate-batch', { retryTaskId: id })}
         retryDisabled={!!busy[key] || !!running[key]}
         onRunningChange={active => setRunning(value => value[key] === active ? value : { ...value, [key]: active })}
@@ -301,6 +336,11 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
   return <>
     <App compactControls logoUrl={logo} headerActions={headerActions}
       emptyLibraryActions={<><button type="button" className="primary-button" onClick={onDiscover}>去发现安装技能</button><button type="button" className="dsh-workbench-action" onClick={onCreate}>创建技能</button></>}
+      renderEmptyGraphHint={context => embedding?.configured === false && Boolean(context.localData?.source.skills.length) ? <>
+        <span>建立关系图需要先配置向量模型（支持免费的硅基流动 BAAI/bge-m3，约 1 分钟即可配好）。</span>
+        <button type="button" className="dsh-workbench-action dsh-embedding-empty-action" onClick={() => void start(context, 'analyze')}
+          disabled={Boolean(busy[jobKey(context, 'analyze')] || running[jobKey(context, 'analyze')])}>配置向量模型并建图</button>
+      </> : null}
       renderLibraryManagement={(closeMenu, context) => <>
         {context.library && <button type="button" aria-haspopup="dialog" onClick={() => { closeMenu(); clearNotice(); setBatchOpen(true) }}><ListChecks size={15} strokeWidth={1.8} aria-hidden="true" />批量评估</button>}
         <RemovedInstallations management={installations} onOpen={() => { closeMenu(); clearNotice() }} />
@@ -328,10 +368,20 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
                   if (panel) closeModelPanel(panel)
                 }}><X size={18} aria-hidden="true" /></button>
               </div>
-              <label className="collection-control"><span>建图模式</span><Select aria-label="建图模式" value={retrievalMode} onValueChange={value => setRetrievalMode(value as typeof retrievalMode)}>
-                <option value="auto">自动（优先向量）</option><option value="model">仅使用模型</option><option value="vector">向量检索</option>
-              </Select></label>
-              <p>{retrievalMode === 'auto' ? '配置向量模型后使用 SkillNet SDK 建图。' : retrievalMode === 'vector' ? '需要配置向量模型。' : '使用所选 DSH 模型和本地关键词筛选。'}</p>
+              <div className="dsh-tools-embedding">
+                <div className="dsh-tools-embedding-meta">
+                  <span className="dsh-tools-embedding-label">向量模型</span>
+                  <span className="dsh-tools-embedding-state" data-ready={embedding?.configured ? 'true' : 'false'}>
+                    <i className="dsh-tools-embedding-dot" aria-hidden="true" />
+                    {embedding?.configured ? embedding.model : embedding ? '未配置 · 建图必需' : '建图必需'}
+                  </span>
+                </div>
+                <button type="button" className="dsh-workbench-action dsh-tools-embedding-btn" onClick={event => {
+                  const panel = event.currentTarget.closest('details')
+                  if (panel) closeModelPanel(panel)
+                  setEmbeddingSetup({ mode: 'configure' })
+                }}>{embedding?.configured ? '修改' : '去配置'}</button>
+              </div>
             </div>
           </details>
           <button type="button" className="dsh-workbench-action" aria-haspopup="dialog" onClick={() => setMatchingOpen(true)}><Sparkles size={15} strokeWidth={1.8} aria-hidden="true" />任务匹配</button>
@@ -388,6 +438,13 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
         {tasks(context, 'evaluate')}
       </section>}
     />
+    {active && embeddingSetup && <EmbeddingSetupDialog mode={embeddingSetup.mode} initial={embedding}
+      onClose={() => setEmbeddingSetup(null)} onSaved={summary => {
+        const pending = embeddingSetup.context
+        setEmbedding(summary)
+        setEmbeddingSetup(null)
+        if (pending) void start(pending, 'analyze', { confirmedEmbedding: true })
+      }} />}
     {confirmation && <ModelOperationDialog context={confirmation.context} target={target} disabled={Boolean(busy[jobKey(confirmation.context, confirmation.action)] || running[jobKey(confirmation.context, confirmation.action)])} onClose={() => setConfirmation(null)} onConfirm={() => { setConfirmation(null); void start(confirmation.context, confirmation.action) }} />}
     {useSelection && <ConversationDraftDialog selection={useSelection} onClose={() => setUseSelection(null)} onResume={setUseSelection}
       onUseSkill={onUseSkill} onRouteDraft={selection => { onRouteDraft(selection); setMatchingOpen(false) }} />}

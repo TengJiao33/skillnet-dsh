@@ -1,16 +1,18 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { AlertCircle, Check, Loader2 } from 'lucide-react'
+import { AlertCircle, Check, ExternalLink, Loader2 } from 'lucide-react'
 import { api } from './api'
 import { invalidateInitialCatalog } from './pages'
 import { Select } from './Select'
 import { useFeatures } from './features'
 import { DiagnosticCheck } from './SettingsDiagnostics'
 import { upstreamGitHub } from './WorkbenchPolish'
+import { embeddingPresets, embeddingSummary, matchSavedPreset, sameEmbeddingOrigin, settingsUpdated } from './embeddingPresets'
+import type { EmbeddingPreset } from './embeddingPresets'
 
 type SettingField = readonly [key: string, label: string, secret?: true]
 const groups: readonly (readonly [string, string, readonly SettingField[]])[] = [
+  ['向量模型', '建图必需', [['embedding_base_url', '接口地址'], ['embedding_model', '模型'], ['embedding_api_key', 'API 密钥', true]]],
   ['独立模型 API', '高级', [['base_url', 'OpenAI 兼容接口地址'], ['model', '模型'], ['api_key', 'API 密钥', true]]],
-  ['向量模型', '可选', [['embedding_base_url', '接口地址'], ['embedding_model', '模型'], ['embedding_api_key', 'API 密钥', true]]],
   ['独立路由 API', '高级', [['explorer_base_url', 'DeepSeek Messages 接口地址'], ['explorer_model', '模型'], ['explorer_api_key', 'API 密钥', true]]],
   ['GitHub 与目录服务', '可选', [['github_token', 'GitHub Token', true], ['github_mirror', 'GitHub 下载镜像'], ['skillnet_api_url', 'SkillNet 目录服务地址']]],
 ]
@@ -61,17 +63,31 @@ export function Settings({ active }: { active: boolean }) {
       setValues({})
       setClearSecrets([])
       setMessage({ error: false, text: '已保存。' })
+      window.dispatchEvent(new CustomEvent(settingsUpdated))
     } catch (error: any) { setMessage({ error: true, text: error.message }) }
     finally { saving.current = false; setBusy(false) }
   }
 
   const disabled = busy || reading || !settings
   const setValue = (key: string, value: string) => {
-    setValues(previous => ({ ...previous, [key]: value }))
+    setValues(previous => {
+      if (key !== 'embedding_base_url') return { ...previous, [key]: value }
+      const current = previous[key] ?? String(settings?.fields[key]?.value ?? '')
+      return { ...previous, [key]: value, ...(!sameEmbeddingOrigin(current, value) && { embedding_api_key: '' }) }
+    })
     setMessage(null)
   }
+  function fillPreset(preset: EmbeddingPreset) {
+    setValue('embedding_base_url', preset.baseUrl)
+    setValue('embedding_model', preset.model)
+  }
+  const currentEmbeddingUrl = values.embedding_base_url ?? String(settings?.fields.embedding_base_url?.value ?? '')
+  const currentEmbeddingModel = values.embedding_model ?? String(settings?.fields.embedding_model?.value ?? '')
+  const activeEmbeddingPreset = matchSavedPreset(currentEmbeddingUrl, currentEmbeddingModel)
+  const embeddingConfigured = embeddingSummary(settings).configured
+  const siliconFlowPreset = embeddingPresets[0]
   return <main className="dsh-page dsh-settings-page" hidden={!active}>
-    <header><h1>设置</h1><p>默认使用 DSH 当前模型。需要独立接口、向量检索或自定义下载服务时，可在这里配置。</p></header>
+    <header><h1>设置</h1><p>默认直接使用 DSH 当前模型；建图前需配置向量模型，其余浏览、发现、创建与评估功能开箱即用。</p></header>
     <div className="dsh-settings-toolbar">
       {settings && <div className="dsh-checks" aria-label="依赖状态">{Object.entries(settings.checks.dependencies).map(([name, found]) =>
         <span key={name} data-ready={found}>{dependencies[name] || name} {found ? '已就绪' : '未安装'}</span>)}</div>}
@@ -80,16 +96,33 @@ export function Settings({ active }: { active: boolean }) {
     <form onSubmit={save}>
       <div className="dsh-settings-grid">{groups.map(([label, kind, items]) => <section className="dsh-card" key={label}>
         <header>
-          <div className="dsh-settings-card-title"><h2>{label}</h2><span className="dsh-settings-badge">{kind}</span></div>
+          <div className="dsh-settings-card-title">
+            <h2>{label}</h2>
+            <span className="dsh-settings-badge" data-tone={label === '向量模型' ? (embeddingConfigured ? 'ready' : 'required') : undefined}>{kind}</span>
+          </div>
           {settingsDiagnostics && active && (label === '独立模型 API' || label === '向量模型') && <DiagnosticCheck kind={label === '向量模型' ? 'embedding' : 'llm'} disabled={disabled || dirty} compact />}
         </header>
+        {label === '向量模型' && <div className="dsh-settings-preset-row">
+          <div className="dsh-settings-presets" role="group" aria-label="向量服务预设">
+            {embeddingPresets.filter(preset => preset.id !== 'custom').map(preset => <button type="button" key={preset.id}
+              aria-pressed={activeEmbeddingPreset === preset.id}
+              disabled={disabled} onClick={() => fillPreset(preset)}>
+              <span>{preset.label}</span>
+              {preset.badge && <small data-kind={preset.id}>{preset.badge}</small>}
+            </button>)}
+          </div>
+          {(activeEmbeddingPreset === null || activeEmbeddingPreset === 'siliconflow') && <a className="dsh-settings-preset-link"
+            href={siliconFlowPreset.consoleUrl} target="_blank" rel="noreferrer">获取免费密钥<ExternalLink size={12} strokeWidth={1.9} aria-hidden="true" /></a>}
+        </div>}
         {items.map(([key, name, secret]) => {
           const fieldId = id + '-' + key
           const field = settings?.fields[key]
           const defaultCatalog = key === 'skillnet_api_url' && field?.source === 'default'
           const configured = secret && field?.value === true
           const clearing = clearSecrets.includes(key)
-          const placeholder = configured ? '已配置，留空保留' : key === 'skillnet_api_url' ? '留空使用默认目录服务' : undefined
+          const originChanged = key === 'embedding_api_key' && !!values.embedding_base_url &&
+            !sameEmbeddingOrigin(String(settings?.fields.embedding_base_url?.value ?? ''), values.embedding_base_url)
+          const placeholder = originChanged ? '请填写对应服务的 API 密钥' : configured ? '已配置，留空保留' : key === 'skillnet_api_url' ? '留空使用默认目录服务' : undefined
           return <div className="dsh-settings-field" key={key}>
             <label htmlFor={fieldId}>{name}</label>
             <input id={fieldId} type={secret ? 'password' : 'text'} autoComplete={secret ? 'new-password' : 'off'}

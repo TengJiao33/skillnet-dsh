@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
 import { access, copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -46,7 +48,10 @@ if (process.argv.includes('--showcase')) {
 const wave = Number(process.argv.find(arg => arg.startsWith('--wave='))?.split('=')[1] || 1);
 assert.ok([1, 2, 3, 4].includes(wave));
 const runtimeMissing = wave === 4 && process.argv.includes('--runtime-missing');
-const output = join(review, ...(process.argv.includes('--archive') ? ['showcase'] : []), `wave-${wave}`);
+const embeddingReview = process.argv.includes('--embedding-setup');
+const legacyGraph = embeddingReview && process.argv.includes('--legacy-graph');
+const output = embeddingReview ? join(root, '.dev/embedding-review', legacyGraph ? 'legacy' : 'fresh')
+  : join(review, ...(process.argv.includes('--archive') ? ['showcase'] : []), `wave-${wave}`);
 const profileRoot = join(review, 'profiles');
 await mkdir(profileRoot, { recursive: true });
 const home = await mkdtemp(join(profileRoot, `skillnet-v07-wave${wave}-`));
@@ -81,6 +86,9 @@ const routeFixture = { id: 'fixture-matching', status: 'completed', action: 'rou
   skills: [{ skill_id: 'report-check', name: 'report-check', reason: '检查报表字段。' }, { skill_id: 'weekly-notes', name: 'weekly-notes', reason: '整理周报。' }],
 } };
 let definedRoute = false;
+let embeddingServer, embeddingUrl, embeddingVerified = false, savedEmbedding, graphStarts = 0, configuredReads = 0;
+let staleEmbedding = false, recoveredStaleEmbedding = false;
+const embeddingKey = embeddingReview ? randomUUID() : undefined;
 let setupStatus;
 let setupPolls = 0;
 let setupAttempts = 0;
@@ -205,8 +213,12 @@ async function seed() {
       edge('summary-tables', 'chart-export', 'compose_with', '汇总表转图表'),
     );
   }
-  await save(join(snapshot, 'graph.json'), JSON.stringify({ schema_version: 1, embedding_model: '', embedding_base_url: '', skills, relations }));
-  await save(join(home, 'skills/.skillnet/CURRENT'), 'snapshot-demo\n');
+  if (!embeddingReview || legacyGraph) {
+    await save(join(snapshot, 'graph.json'), JSON.stringify({ schema_version: 1, embedding_model: '', embedding_base_url: '', skills, relations }));
+    await save(join(home, 'skills/.skillnet/CURRENT'), 'snapshot-demo\n');
+  }
+  if (legacyGraph) await createTaskStore(join(home, 'skillnet')).write({ id: 'skillnet-analyze-0000000000000001', action: 'analyze',
+    sourcePath: join(home, 'skills'), status: 'failed', startedAt: '2026-11-29T09:00:00Z', error: '向量模型认证失败 (401)。' });
   if (wave >= 3) {
     const sourcePath = join(home, 'independent-skills');
     await save(join(sourcePath, 'monthly-notes/SKILL.md'), '---\nname: monthly-notes\ndescription: 按主题汇总月报。\n---\n# 月报\n\n逐个核对每周报告。\n');
@@ -257,6 +269,20 @@ async function startHost() {
 try {
   await mkdir(output, { recursive: true });
   await seed();
+  if (embeddingReview) {
+    embeddingServer = createServer(async (request, response) => {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks));
+      embeddingVerified = request.url === '/v1/embeddings' && request.headers.authorization === `Bearer ${embeddingKey}` &&
+        body.model === 'fixture-vector' && body.input === 'ping';
+      response.writeHead(embeddingVerified ? 200 : 401, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(embeddingVerified ? { model: 'fixture-vector', object: 'list', data: [{ embedding: [1, 0, 0], index: 0, object: 'embedding' }] }
+        : { error: { message: 'Fixture rejected authentication' } }));
+    });
+    await new Promise((done, fail) => { embeddingServer.once('error', fail); embeddingServer.listen(0, '127.0.0.1', done); });
+    embeddingUrl = `http://127.0.0.1:${embeddingServer.address().port}/v1`;
+  }
   stage = 'host';
   const ready = await startHost();
   const boot = ready.injections?.find(row => row.kind === 'global' && row.name === '__DSH_BOOT__')?.value;
@@ -272,6 +298,42 @@ try {
     if (origin !== base) return route.abort();
     const action = pathname.match(/^\/api\/skillnet\/([^/]+)$/)?.[1];
     if (action) requests.push(action);
+    if (embeddingReview && action === 'diagnose' && route.request().postDataJSON()?.draft) {
+      const { draft, checks } = route.request().postDataJSON();
+      assert.deepEqual(checks, ['embedding']);
+      if (draft.embedding_base_url === embeddingUrl) return route.continue();
+      assert.equal(draft.embedding_base_url, 'https://api.siliconflow.cn/v1');
+      return route.fulfill({ json: { ok: true, data: { embedding: { ok: false, message: '认证失败，请检查 API 密钥是否正确。' } } } });
+    }
+    if (embeddingReview && action === 'settings') {
+      const { values } = route.request().postDataJSON() || {};
+      if (values) {
+        assert.ok(embeddingVerified && values.embedding_api_key === embeddingKey);
+        savedEmbedding = { embedding_base_url: { value: values.embedding_base_url }, embedding_model: { value: values.embedding_model },
+          embedding_api_key: { value: true } };
+      }
+      if (savedEmbedding) {
+        configuredReads++;
+        return route.fulfill({ json: { ok: true, data: { fields: savedEmbedding, checks: { dependencies: {} } } } });
+      }
+      if (staleEmbedding && !recoveredStaleEmbedding) return route.fulfill({ json: { ok: true, data: { fields: {
+        embedding_base_url: { value: 'https://api.openai.com/v1' }, embedding_model: { value: 'text-embedding-3-small' },
+        embedding_api_key: { value: true },
+      } } } });
+    }
+    if (embeddingReview && action === 'start' && route.request().postDataJSON()?.action === 'analyze') {
+      if (route.request().headers()['x-embedding-review']) return route.continue();
+      if (staleEmbedding && !recoveredStaleEmbedding) {
+        recoveredStaleEmbedding = true;
+        return route.continue();
+      }
+      if (!savedEmbedding || !embeddingVerified || Object.hasOwn(route.request().postDataJSON(), 'retrievalMode')) {
+        failures.push('Graph started before embedding setup or sent an explicit retrieval mode.');
+        return route.abort();
+      }
+      graphStarts++;
+      return route.fulfill({ json: { ok: true, data: { upToDate: true, message: '图谱已是最新。' } } });
+    }
     if (runtimeMissing && action === 'bootstrap-runtime') {
       assert.equal(route.request().postDataJSON().confirmed, true);
       setupStatus = 'running'; setupPolls = 0; setupAttempts++;
@@ -323,7 +385,7 @@ try {
       } } });
     }
     if (action === 'start') {
-      if (wave === 3 && route.request().postDataJSON().action === 'route') {
+      if ((wave === 3 || embeddingReview) && route.request().postDataJSON().action === 'route') {
         definedRoute = true;
         return route.fulfill({ json: { ok: true, data: routeFixture } });
       }
@@ -331,10 +393,10 @@ try {
       assert.ok(route.request().postDataJSON().previewId);
       return route.fulfill({ json: { ok: true, data: { id: 'fixture-assessment', status: 'running' } } });
     }
-    if (wave === 3 && action === 'tasks' && definedRoute && route.request().postDataJSON().action === 'route') {
+    if ((wave === 3 || embeddingReview) && action === 'tasks' && definedRoute && route.request().postDataJSON().action === 'route') {
       return route.fulfill({ json: { ok: true, data: { items: [routeFixture] } } });
     }
-    if (wave === 3 && action === 'task' && route.request().postDataJSON().id === routeFixture.id) {
+    if ((wave === 3 || embeddingReview) && action === 'task' && route.request().postDataJSON().id === routeFixture.id) {
       return route.fulfill({ json: { ok: true, data: routeFixture } });
     }
     if (wave === 3 && action === 'quick-match') {
@@ -352,6 +414,8 @@ try {
   page.on('response', response => {
     const { pathname } = new URL(response.url());
     if (!pathname.startsWith('/api/skillnet/') || response.status() < 400) return;
+    if (embeddingReview && response.request().headers()['x-embedding-review'] === 'expect-required') return;
+    if (recoveredStaleEmbedding && stage === 'open and validate embedding setup' && pathname === '/api/skillnet/start' && response.status() === 400) return;
     failures.push(`SkillNet API ${response.status()} ${pathname} (${stage})`);
     failedResponses.push(response.json().then(value => {
       const reason = String(value?.error?.message ?? '').match(/\b(?:abort(?:ed)?|timeout|timed out|EPERM|EACCES|EBUSY|ENOENT)\b|[\u4e00-\u9fff]*(?:超时|取消|已退出|无法启动)[\u4e00-\u9fff]*/i);
@@ -382,7 +446,93 @@ try {
     await page.setViewportSize({ width: 1536, height: 1050 });
   }
   const inspect = panel.locator('.inspector-content');
-  if (wave === 4) {
+  if (embeddingReview) {
+    stage = 'first open';
+    await panel.locator('.skill-row').filter({ hasText: 'report-check' }).click();
+    const setup = panel.locator('.dsh-embedding-dialog');
+    assert.equal(await setup.count(), 0);
+    assert.ok(!requests.includes('diagnose'));
+    if (legacyGraph) {
+      await panel.locator('.graph-svg .graph-node').first().waitFor();
+      await variants('legacy-graph', panel);
+      stage = 'failed job repair entry';
+      await panel.getByRole('button', { name: '建图记录', exact: true }).click();
+      const history = panel.getByRole('dialog', { name: '建图记录' });
+      await history.getByRole('button', { name: '检查向量模型配置', exact: true }).click();
+      await setup.getByRole('heading', { name: '配置向量模型', exact: true }).waitFor();
+      await variants('repair-dialog', setup);
+      await setup.getByRole('button', { name: '取消', exact: true }).click();
+      await page.keyboard.press('Escape');
+    } else {
+      await panel.getByRole('button', { name: '配置向量模型并建图', exact: true }).waitFor();
+      await variants('build-empty', panel);
+      stage = 'automatic matching without embeddings';
+      await panel.getByRole('button', { name: '任务匹配', exact: true }).click();
+      const matching = panel.getByRole('dialog', { name: '任务匹配' });
+      await matching.getByLabel('任务', { exact: true }).fill(routeFixture.query);
+      await matching.getByRole('button', { name: '匹配技能', exact: true }).click();
+      await matching.getByRole('button', { name: /report-check/ }).waitFor();
+      await variants('match-without-embedding', matching);
+      await page.keyboard.press('Escape');
+    }
+    stage = 'real backend embedding requirement';
+    const required = await page.evaluate(async () => {
+      const post = (action, body, headers = {}) => fetch(`/api/skillnet/${action}`, { method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+      const { data } = await (await post('libraries', {})).json();
+      const reply = await post('start', { action: 'analyze', libraryId: data[0].id }, { 'x-embedding-review': 'expect-required' });
+      return { status: reply.status, code: (await reply.json()).error?.code };
+    });
+    assert.deepEqual(required, { status: 400, code: 'EMBEDDING_REQUIRED' });
+    if (legacyGraph) {
+      staleEmbedding = true;
+      await page.evaluate(() => window.dispatchEvent(new CustomEvent('skillnet-settings-updated')));
+      const toolbar = panel.locator('.dsh-workbench-tools');
+      await toolbar.locator('summary').click();
+      await toolbar.getByText('text-embedding-3-small', { exact: true }).waitFor();
+      await page.keyboard.press('Escape');
+    }
+    stage = 'open and validate embedding setup';
+    await panel.getByRole('button', { name: legacyGraph ? '更新图谱' : '建图', exact: true }).click();
+    const submit = setup.getByRole('button', { name: legacyGraph ? '验证并更新图谱' : '验证并开始建图', exact: true });
+    await submit.waitFor();
+    if (legacyGraph) assert.ok(recoveredStaleEmbedding);
+    const password = setup.locator('input[type=password]');
+    assert.ok(await password.evaluate(element => element === document.activeElement));
+    assert.equal(await setup.getByRole('button', { name: /硅基流动/ }).getAttribute('aria-pressed'), 'true');
+    await variants(legacyGraph ? 'update-setup' : 'build-setup', setup);
+    await password.fill(randomUUID());
+    await submit.click();
+    await setup.getByText('认证失败，请检查 API 密钥是否正确。', { exact: true }).waitFor();
+    assert.equal(savedEmbedding, undefined);
+    assert.equal(graphStarts, 0);
+    await variants('setup-auth-failed', setup);
+    await setup.getByRole('button', { name: '自定义', exact: true }).click();
+    await setup.getByLabel('接口地址', { exact: true }).fill(embeddingUrl);
+    await setup.getByLabel('模型名称', { exact: true }).fill('fixture-vector');
+    await password.fill(embeddingKey);
+    await submit.click();
+    await setup.waitFor({ state: 'hidden' });
+    await panel.getByText('图谱已是最新。', { exact: true }).waitFor();
+    assert.ok(embeddingVerified && savedEmbedding && configuredReads > 0);
+    assert.equal(graphStarts, 1);
+    stage = 'configured model status and settings presets';
+    const modelPanel = panel.locator('.dsh-workbench-tools');
+    await modelPanel.locator('summary').click();
+    await modelPanel.getByText('fixture-vector', { exact: true }).waitFor();
+    assert.equal(await modelPanel.getByText('建图模式', { exact: true }).count(), 0);
+    await variants('model-status', modelPanel.locator('.dsh-tools-body'));
+    await page.keyboard.press('Escape');
+    await nav.getByRole('button', { name: '设置', exact: true }).click();
+    const settings = panel.locator('.dsh-settings-page');
+    const embeddingCard = settings.getByRole('heading', { name: '向量模型', exact: true }).locator('xpath=ancestor::section[1]');
+    await embeddingCard.getByText('建图必需', { exact: true }).waitFor();
+    await embeddingCard.getByRole('button', { name: 'OpenAI', exact: true }).click();
+    assert.equal(await embeddingCard.getByLabel('接口地址', { exact: true }).inputValue(), 'https://api.openai.com/v1');
+    assert.equal(savedEmbedding.embedding_base_url.value, embeddingUrl);
+    await variants('settings-embedding', settings);
+    assert.deepEqual(failures, []);
+  } else if (wave === 4) {
     stage = 'runtime status';
     if (runtimeMissing) {
       const wizard = panel.locator('.dsh-setup-page');
@@ -706,6 +856,8 @@ try {
 } finally {
   await Promise.all(failedResponses);
   await browser?.close();
+  embeddingServer?.closeAllConnections();
+  embeddingServer?.close();
   if (child?.connected && !exited) child.send({ type: 'shutdown' }, () => {});
   for (let count = 0; child && count < 30 && !exited; count++) await delay(100);
   if (child && !exited) child.kill();

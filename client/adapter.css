@@ -110,7 +110,7 @@
 .skillnet-shell .dsh-matchbar{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px;margin:0}
 .skillnet-shell :is(.dsh-workbench-action,.dsh-context-result button:not(.dsh-route-result),.dsh-use-dialog button:not(.sn-select)){display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;padding:8px 16px;border:1px solid #dce6e9;border-radius:8px;background:#fff;color:#355266;font:500 14px/24px var(--sn-ui-font);white-space:nowrap}
 .skillnet-shell .dsh-workbench-action:hover:not(:disabled){background:#f0f8f5;border-color:#95cdbd}
-.skillnet-shell .dsh-workbench-action:focus-visible{outline:2px solid #078b6b;outline-offset:2px}
+.skillnet-shell .dsh-workbench-action:focus-visible{outline:2px solid var(--sn-accent,#078b6b);outline-offset:2px}
 .skillnet-shell button.dsh-workbench-action.dsh-graph-action{gap:8px;background:#e4f4ef;border-color:#95cdbd;color:#067a5f;font-weight:600}
 .skillnet-shell button.dsh-workbench-action.dsh-graph-action:hover:not(:disabled){background:#c9eee4;border-color:#68bfa7}
 .skillnet-shell .dsh-graph-action:disabled{opacity:.5;cursor:default}

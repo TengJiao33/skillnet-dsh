@@ -1,6 +1,7 @@
 """Explicit, bounded checks. Return status only, never raw network errors."""
 
 from importlib.metadata import version
+import math
 from pathlib import Path
 from time import monotonic
 import sys
@@ -30,17 +31,37 @@ def github(settings):
             "resetAt": int(quota["reset"]) * 1000, "authenticated": bool(token)}
 
 
+def _valid_vector(values):
+    return (
+        isinstance(values, list)
+        and len(values) > 0
+        and all(
+            isinstance(item, (int, float))
+            and not isinstance(item, bool)
+            and math.isfinite(item)
+            for item in values
+        )
+    )
+
+
 def model(kind, settings):
     try:
         endpoint = model_endpoint(settings, "analysis" if kind == "llm" else "embedding")
     except ValueError:
-        return {"ok": False, "message": "请先保存完整的接口设置。"}
+        return {"ok": False, "message": "请填写完整的向量模型地址、模型名称和 API 密钥。" if kind == "embedding" else "请先保存完整的接口设置。"}
     with OpenAI(api_key=endpoint.api_key.get_secret_value(), base_url=endpoint.base_url,
                 timeout=9, max_retries=0) as client:
         if kind == "embedding":
-            data = client.embeddings.create(model=endpoint.model, input="ping")
-            dimensions = len(data.data[0].embedding) if data.data else 0
-            return {"dimensions": dimensions} if dimensions else {"ok": False, "message": "接口未返回向量。"}
+            try:
+                data = client.embeddings.create(model=endpoint.model, input="ping")
+            except ValueError:
+                return {"ok": False, "message": "接口未返回向量。"}
+            vector = data.data[0].embedding if getattr(data, "data", None) else None
+            if not vector:
+                return {"ok": False, "message": "接口未返回向量。"}
+            if not _valid_vector(vector):
+                return {"ok": False, "message": "接口返回的向量格式无效。"}
+            return {"dimensions": len(vector)}
         data = client.chat.completions.create(model=endpoint.model, messages=[{"role": "user", "content": "Reply OK."}],
                                               max_tokens=8)
         if not data.choices or data.choices[0].message.content is None:
@@ -50,7 +71,7 @@ def model(kind, settings):
 
 def diagnose(request):
     checks = request.get("checks", FREE_CHECKS)
-    settings = resolve_settings()
+    settings = resolve_settings(**request["_settings"]) if request.get("useDraft") else resolve_settings()
     results = {}
     for check in checks:
         started = monotonic()
@@ -71,7 +92,12 @@ def diagnose(request):
             results[check] = {"ok": False, "message": "连接超时。"}
         except (requests.HTTPError, APIStatusError) as error:
             status = getattr(error.response, "status_code", None)
-            message = {401: "认证失败，请检查已保存的密钥。", 403: "访问受限。", 429: "请求过多，请稍后重试。"}.get(status, "服务返回错误。")
+            message = {
+                401: "认证失败，请检查 API 密钥是否正确。",
+                403: "访问受限，请检查密钥权限或账号状态。",
+                404: "接口地址或模型名称不存在，请检查后重试。",
+                429: "请求过于频繁或额度不足，请稍后重试。",
+            }.get(status, "服务返回错误。")
             results[check] = {"ok": False, "message": message}
         except (requests.RequestException, APIConnectionError):
             results[check] = {"ok": False, "message": "无法连接，请检查地址和网络。"}

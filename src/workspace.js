@@ -3,6 +3,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { createHash, randomUUID } from 'node:crypto';
 import { createTaskStore } from './task-store.js';
 import { createAnalysisConversation } from './analysis-conversation.js';
+import { analysisMode, embeddingFields, requireEmbedding } from './analysis-embedding.js';
 import { createAnalysisPacer } from './analysis-pacing.js';
 import { managedLibraryInfo } from './library.js';
 import { exploreLibraries } from './federated-route.js';
@@ -20,8 +21,8 @@ const same = (a, b) => Boolean(a && b) && (process.platform === 'win32' ? resolv
 const libraryNameKey = name => name.trim().normalize('NFC').toLowerCase();
 const librarySummary = ({ id, name }) => ({ id, name });
 const vectorRouteIssue = data => {
-  if (!data?.graph || data.analysisError) return '请先启用向量检索并成功建图，再运行向量路由。';
-  if (data.graph.embedding_model === '') return '当前图谱不含向量索引，请启用向量检索后重新建图。';
+  if (!data?.graph || data.analysisError) return '请先配置向量模型并建图，再运行向量路由。';
+  if (data.graph.embedding_model === '') return '当前图谱不含向量索引，请更新图谱后重试。';
   if (data.pendingProfiles?.length) return '向量索引缺少部分技能画像，请在面板更新图谱后重新路由。';
   if (data.changedSkills || data.addedSkills || data.removedSkills) return '技能文件有变化，请先重新建图。';
   return null;
@@ -41,6 +42,27 @@ const text = (value, name, limit = 100_000) => {
   if (typeof value !== 'string' || !value.trim() || value.length > limit) throw new Error(`${name}不能为空或超过长度限制。`);
   return value.trim();
 };
+const urlFields = new Set(['base_url', 'embedding_base_url', 'explorer_base_url', 'skillnet_api_url', 'github_mirror']);
+function validatedSettings(changes, keys) {
+  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) throw new Error('配置必须是对象。');
+  return Object.fromEntries(Object.entries(changes).map(([key, value]) => {
+    if (!keys.includes(key) || typeof value !== 'string') throw new Error('未知的配置字段。');
+    if (value.length > 4096) throw new Error('配置值过长。');
+    value = value.trim();
+    if (urlFields.has(key) && value) {
+      const url = URL.parse(value);
+      if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('请填写不含凭据和查询参数的 HTTP(S) 地址。');
+    }
+    if (key === 'json_mode' && !['auto', 'on', 'off', ''].includes(value)) throw new Error('JSON 模式无效。');
+    return [key, value];
+  }));
+}
+
+function checkEmbeddingKeyOrigin(currentUrl, nextUrl) {
+  if (nextUrl && URL.parse(currentUrl || '')?.origin !== URL.parse(nextUrl)?.origin) {
+    throw new Error('接口域名已变更，请填写对应服务的 API 密钥。');
+  }
+}
 
 const requestedRouteCap = [
   /(?:最多|至多|不超过)\s*(\d+|[一二两三四五六七八九十]{1,3})\s*(?:个|项|条)?\s*技能/giu,
@@ -125,19 +147,16 @@ export function createWorkspace(ctx, run, library, hostModel) {
     return run({ ...payload, _settings: settings }, signal, invokeHost, onProgress);
   }
   async function settings(args = {}, signal) {
-    const changes = args.values ?? {};
     if (args.values || args.clearSecrets?.length) await serial(async () => {
+      const changes = validatedSettings(args.values ?? {}, [...fields, ...secrets]);
       const values = await read('settings.json', {});
+      if (changes.embedding_base_url && !changes.embedding_api_key && !args.clearSecrets?.includes('embedding_api_key') &&
+          (await ctx.credentials.resolve(credential('embedding_api_key')))?.value) {
+        checkEmbeddingKeyOrigin(values.embedding_base_url, changes.embedding_base_url);
+      }
       for (const [key, value] of Object.entries(changes)) {
-        if (![...fields, ...secrets].includes(key) || typeof value !== 'string') throw new Error('未知的配置字段。');
-        if (value.length > 4096) throw new Error('配置值过长。');
         if (fields.includes(key)) {
-          if ((key.endsWith('base_url') || key.endsWith('api_url') || key === 'github_mirror') && value) {
-            const url = URL.parse(value.trim());
-            if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('请填写不含凭据和查询参数的 HTTP(S) 地址。');
-          }
-          if (key === 'json_mode' && !['auto', 'on', 'off', ''].includes(value)) throw new Error('JSON 模式无效。');
-          if (value.trim()) values[key] = value.trim(); else delete values[key];
+          if (value) values[key] = value; else delete values[key];
         }
       }
       // Validate the complete non-secret settings before committing credentials.
@@ -148,25 +167,35 @@ export function createWorkspace(ctx, run, library, hostModel) {
     return configured({ action: 'settings' }, signal);
   }
   async function diagnose(args, signal) {
-    if (!(await readFeatures(library.home)).settingsDiagnostics) return null;
     const allowed = ['environment', 'catalog', 'github', 'embedding', 'llm'];
     const checks = args.checks ?? allowed.slice(0, 3);
     if (!Array.isArray(checks) || checks.length > allowed.length || !checks.every(check => allowed.includes(check))) {
       throw new Error('所选检查项无效。');
     }
+    const embeddingOnly = checks.length === 1 && checks[0] === 'embedding';
+    if (args.draft !== undefined && !embeddingOnly) throw new Error('仅向量连接测试支持临时配置。');
+    const draft = args.draft === undefined ? undefined : validatedSettings(args.draft, embeddingFields);
+    if (!draft && !(await readFeatures(library.home)).settingsDiagnostics) return null;
     const stored = await read('settings.json', {});
     const keys = [
       ...(checks.includes('catalog') ? ['skillnet_api_url'] : []),
       ...(checks.includes('github') ? ['github_token'] : []),
-      ...(checks.includes('embedding') ? ['embedding_api_key', 'embedding_base_url', 'embedding_model'] : []),
+      ...(checks.includes('embedding') ? embeddingFields : []),
       ...(checks.includes('llm') ? ['api_key', 'base_url', 'model'] : []),
     ];
     const settings = {};
     for (const key of keys) {
+      if (draft?.[key]) {
+        settings[key] = draft[key];
+        continue;
+      }
       const value = secrets.includes(key) ? (await ctx.credentials.resolve(credential(key)))?.value : stored[key];
-      if (value) settings[key] = value;
+      if (value || draft) settings[key] = value || '';
     }
-    return run({ action: 'diagnose', checks: [...new Set(checks)], _settings: settings }, signal);
+    if (draft && !draft.embedding_api_key && settings.embedding_api_key) {
+      checkEmbeddingKeyOrigin(stored.embedding_base_url, settings.embedding_base_url);
+    }
+    return run({ action: 'diagnose', checks: [...new Set(checks)], ...(draft && { useDraft: true }), _settings: settings }, signal);
   }
   const workspaceState = () => read('workspace.json', { libraries: [] });
   async function connectPath(state, args, signal, select) {
@@ -344,8 +373,16 @@ export function createWorkspace(ctx, run, library, hostModel) {
         request.retrySnapshot = (await readFile(join(item.indexPath, 'CURRENT'), 'utf8')).trim();
       }
     }
-    if (['analyze', 'route'].includes(action)) {
-      request.retrievalMode = prior?.retrievalMode ?? args.retrievalMode ?? 'model';
+    let preflight;
+    if (action === 'analyze') {
+      request.retrievalMode = prior ? prior.retrievalMode ?? 'vector' : analysisMode(args.retrievalMode);
+      if (!prior) {
+        preflight = await settings({}, execution.signal);
+        requireEmbedding(preflight.fields);
+      }
+    }
+    if (action === 'route') {
+      request.retrievalMode = args.retrievalMode ?? 'model';
       if (!['auto', 'model', 'vector'].includes(request.retrievalMode)) throw new Error('请选择自动、仅使用模型或向量检索模式。');
     }
     let host = capturedHost;
@@ -360,7 +397,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
       host = await hostModel.capture(execution, args.sessionId);
     }
     if (item) Object.assign(request, { sourcePath: item.sourcePath, indexPath: item.indexPath });
-    let routeData, preflight;
+    let routeData;
     if (action === 'route') {
       request.query = text(args.query, '任务');
       request.k = routeLimit(args.k);
@@ -401,19 +438,18 @@ export function createWorkspace(ctx, run, library, hostModel) {
     // Preflight endpoints before allocating a job. SDK validates each endpoint independently.
     if (host) request._host_model = host.selection;
     const current = preflight ?? await settings({}, execution.signal);
-    const vectors = ['embedding_api_key', 'embedding_base_url', 'embedding_model'];
     if (request.retrievalMode === 'auto') {
-      const configuredVectors = vectors.every(key => current.fields[key]?.value);
+      const configuredVectors = embeddingFields.every(key => current.fields[key]?.value);
       const endpoint = value => String(value || '').replace(/\/+$/, '');
       const routeIndex = routeData?.graph?.embedding_model &&
         routeData.graph.embedding_model === current.fields.embedding_model?.value &&
         endpoint(routeData.graph.embedding_base_url) === endpoint(current.fields.embedding_base_url?.value) &&
         !vectorRouteIssue(routeData);
-      request.retrievalMode = configuredVectors && (action === 'analyze' || routeIndex) ? 'vector' : 'model';
+      request.retrievalMode = configuredVectors && routeIndex ? 'vector' : 'model';
     }
     const required = [
       ...(!host ? action === 'route' ? ['explorer_api_key', 'explorer_base_url', 'explorer_model'] : ['api_key'] : []),
-      ...(request.retrievalMode === 'vector' && !prior ? vectors : []),
+      ...(action === 'route' && request.retrievalMode === 'vector' ? embeddingFields : []),
     ];
     const missing = required.filter(key => !current.fields[key]?.value);
     if (missing.length) throw new Error(`请先在设置中配置：${missing.map(key => settingNames[key] || key).join('、')}`);

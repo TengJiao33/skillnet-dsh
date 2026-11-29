@@ -148,7 +148,8 @@ export function apply(ctx, config = {}) {
           const data = await handlers[action](args, request.signal);
           return Response.json({ ok: true, data, error: null });
         } catch (error) {
-          return Response.json({ ok: false, data: null, error: { message: error.message } }, { status: 400 });
+          return Response.json({ ok: false, data: null, error: { message: error.message,
+            ...(typeof error.code === 'string' ? { code: error.code } : {}) } }, { status: 400 });
         }
       },
     }));
@@ -188,7 +189,6 @@ export function apply(ctx, config = {}) {
   for (const action of ['create', 'evaluate']) {
     const properties = action === 'create' ? { input_type: { type: 'string', enum: ['prompt', 'trajectory', 'github', 'conversation'] }, content: { type: 'string', description: 'Request, trajectory or URL. Omit for conversation input to use recent messages from the calling Agent.' } } : {
       libraryId: { type: 'string', description: 'An exact id from skillnet_workspaces. The user must first connect this folder in the SkillNet panel.' },
-      ...(action === 'analyze' ? { retrievalMode: { type: 'string', enum: ['model', 'vector'], description: 'Defaults to model (no embeddings). vector opts into the original hybrid retrieval pipeline.' } } : {}),
       ...(action === 'evaluate' ? { skillId: { type: 'string' } } : {}),
     };
     ctx.tools.register({

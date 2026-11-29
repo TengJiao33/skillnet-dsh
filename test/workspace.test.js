@@ -375,6 +375,7 @@ test('analysis progress names the active skill and retains its failure context',
   };
   const f = await fixture(t, host);
   const workspace = createWorkspace(f.ctx, async (request, signal, invoke) => {
+    if (request.action === 'settings') return f.workspace.settings();
     if (request.action === 'analyze') return invoke({ method: 'chat', label: '提取画像：citation-management' }, signal);
     return { source: { skills: [] }, graph: null, changedSkills: 0, addedSkills: 0, removedSkills: 0 };
   }, { home: f.home }, host);
@@ -412,7 +413,7 @@ test('a new graph job uses the resolved effort for profiles, relations and cache
   };
   const f = await fixture(t, host);
   const workspace = createWorkspace(f.ctx, async (request, signal, invoke) => {
-    if (request.action === 'settings') return { fields: {}, checks: {} };
+    if (request.action === 'settings') return { fields: (await f.workspace.settings()).fields, checks: {} };
     if (request.action === 'analysis-plan') {
       assert.deepEqual(request.modelSelection, { ...original, reasoningEffort: 'off' });
       return { upToDate: false };
@@ -771,7 +772,7 @@ test('analysis and evaluation use the selected DSH model without independent cha
   await assert.rejects(f.workspace.start({ action: 'analyze', libraryId: f.item.id, modelSource: 'sdk' }), /API/);
 });
 
-test('default DSH analysis and routing need no embedding settings; vector mode still requires them', async t => {
+test('graph builds require embeddings while automatic routing still works before a graph', async t => {
   const host = { capture: async () => ({ selection: { provider: 'host', model: 'current' } }) };
   const skills = []; const f = await fixture(t, host, skills);
   const path = join(f.path, 'fixture'); await mkdir(path); await writeFile(join(path, 'SKILL.md'), 'fixture'); skills.push({ id: 'fixture', path });
@@ -779,22 +780,53 @@ test('default DSH analysis and routing need no embedding settings; vector mode s
   const task = await f.workspace.start({ action: 'evaluate', libraryId: f.item.id, skillId: 'fixture' });
   await f.ctx.jobs.get(task.id).hooks.done;
   assert.equal((await f.workspace.getTask(task.id)).status, 'completed');
-  for (const action of ['analyze', 'route']) {
-    const task = await f.workspace.start({ action, libraryId: f.item.id, query: 'CSV' });
-    assert.equal((await f.workspace.tasks({ action, sourcePath: f.path })).items[0].id, task.id);
-    await f.ctx.jobs.get(task.id).hooks.done;
-    assert.equal((await f.workspace.getTask(task.id)).retrievalMode, 'model');
-    assert.equal(f.requests.findLast(item => item.action === action).retrievalMode, 'model');
-    await assert.rejects(f.workspace.start({ action, retrievalMode: 'vector', libraryId: f.item.id, query: 'CSV' }), /向量模型/);
-  }
+  const analyze = retrievalMode => f.workspace.start({ action: 'analyze', retrievalMode, libraryId: f.item.id });
+  for (const mode of [undefined, 'auto', 'vector']) await assert.rejects(analyze(mode), { code: 'EMBEDDING_REQUIRED' });
+  await assert.rejects(analyze('model'), /不再支持无向量/);
+  assert.ok(!f.requests.some(item => ['analyze', 'analysis-plan'].includes(item.action)));
   f.graph(null);
-  const route = await f.workspace.start({ action: 'route', libraryId: f.item.id, query: 'CSV' });
+  const route = await f.workspace.start({ action: 'route', retrievalMode: 'auto', libraryId: f.item.id, query: 'CSV' });
   await f.ctx.jobs.get(route.id).hooks.done;
-  assert.equal((await f.workspace.getTask(route.id)).status, 'completed');
-  await assert.rejects(f.workspace.start({ action: 'route', retrievalMode: 'vector', libraryId: f.item.id, query: 'CSV' }), /向量检索.*建图/);
+  const outcome = await f.workspace.getTask(route.id);
+  assert.equal(outcome.status, 'completed');
+  assert.equal(outcome.retrievalMode, 'model');
+  await assert.rejects(f.workspace.start({ action: 'route', retrievalMode: 'vector', libraryId: f.item.id, query: 'CSV' }), /配置向量模型并建图/);
   f.graph({ embedding_model: '' });
   await assert.rejects(f.workspace.start({ action: 'route', retrievalMode: 'vector', libraryId: f.item.id, query: 'CSV' }), /不含向量索引/);
-  await assert.rejects(f.workspace.start({ action: 'analyze', retrievalMode: 'unknown', libraryId: f.item.id }), /模式/);
+  await assert.rejects(analyze('unknown'), /使用向量检索/);
+  await f.workspace.settings({ values: { embedding_api_key: 'restored-fixture-key' } });
+  for (const mode of [undefined, 'auto', 'vector']) {
+    const task = await analyze(mode);
+    await f.ctx.jobs.get(task.id).hooks.done;
+    assert.equal((await f.workspace.getTask(task.id)).retrievalMode, 'vector');
+  }
+});
+
+test('embedding draft validation is independent of diagnostics and leaves stored metadata and credentials intact', async t => {
+  const f = await fixture(t);
+  const settingsPath = join(f.home, 'skillnet/settings.json');
+  const original = JSON.parse(await readFile(settingsPath, 'utf8'));
+  await writeFile(settingsPath, JSON.stringify({ ...original, features: { m4: false } }));
+  const before = await readFile(settingsPath, 'utf8');
+  const keyName = 'DSH_SKILLNET_EMBEDDING_API_KEY';
+  const saved = f.ctx.credentials.resolve(keyName).value;
+  const diagnose = draft => f.workspace.diagnose({ checks: ['embedding'], draft });
+  await assert.rejects(diagnose({ embedding_base_url: 'https://user:secret@example.invalid/v1' }), /HTTP/);
+  await assert.rejects(diagnose({ embedding_base_url: 'https://example.invalid/v1?key=placeholder' }), /HTTP/);
+  await assert.rejects(diagnose({ embedding_model: 'x'.repeat(4097) }), /过长/);
+  await assert.rejects(diagnose({ api_key: 'fixture' }), /未知/);
+  await assert.rejects(diagnose({ embedding_base_url: 'https://another.example/v1' }), /域名已变更/);
+  await assert.rejects(f.workspace.diagnose({ checks: ['llm'], draft: {} }), /仅向量连接/);
+  assert.equal(await f.workspace.diagnose({ checks: ['github'] }), null);
+  await diagnose({ embedding_base_url: 'http://127.0.0.1:1/alternate', embedding_model: 'new-model', embedding_api_key: '  ' });
+  assert.deepEqual(f.requests.at(-1), { action: 'diagnose', checks: ['embedding'], useDraft: true,
+    _settings: { embedding_base_url: 'http://127.0.0.1:1/alternate', embedding_model: 'new-model', embedding_api_key: saved } });
+  await diagnose({ embedding_base_url: 'https://another.example/v1', embedding_api_key: '  fixture-draft  ' });
+  assert.equal(f.requests.at(-1)._settings.embedding_api_key, 'fixture-draft');
+  assert.equal(f.requests.at(-1)._settings.embedding_model, original.embedding_model);
+  assert.equal(await readFile(settingsPath, 'utf8'), before);
+  assert.equal(f.ctx.credentials.resolve(keyName).value, saved);
+  await assert.rejects(f.workspace.settings({ values: { embedding_base_url: 'https://another.example/v1' } }), /域名已变更/);
 });
 
 test('model route handoff works without a graph and refuses changed, added or removed sources', async t => {

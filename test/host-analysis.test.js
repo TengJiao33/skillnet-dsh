@@ -221,7 +221,7 @@ test('an interrupted profile keeps successful cache entries and the previous gra
   const initial = await f.backend(f.request, AbortSignal.timeout(20_000), async payload => answer(payload));
   assert.equal(initial.skill_count, 2);
   const pointer = await readFile(join(f.request.indexPath, 'CURRENT'), 'utf8');
-  const request = { ...f.request, retrievalMode: 'model', _host_model: { provider: 'resumed-model', model: 'current-model', reasoningEffort: 'high' } };
+  const request = { ...f.request, _host_model: { provider: 'resumed-model', model: 'current-model', reasoningEffort: 'high' } };
   await assert.rejects(f.backend(request, AbortSignal.timeout(20_000), async payload => {
     const input = JSON.parse(payload.prompt);
     if (input.skill_id === 'csv-second') throw new Error('提取画像：csv-second：DSH 模型调用超时');
@@ -237,7 +237,7 @@ test('an interrupted profile keeps successful cache entries and the previous gra
 
 test('malformed profile and relation shapes get one source-preserving format correction', async t => {
   const f = await fixture(t); const attempts = new Map(); const originalSources = new Map();
-  const result = await f.backend({ ...f.request, retrievalMode: 'model' }, AbortSignal.timeout(20_000), async payload => {
+  const result = await f.backend(f.request, AbortSignal.timeout(20_000), async payload => {
     const input = JSON.parse(payload.prompt);
     const key = input.skill_id || 'relation';
     const count = (attempts.get(key) || 0) + 1; attempts.set(key, count);
@@ -267,7 +267,7 @@ test('repeated malformed objects stop after one correction and never enter a gra
   const f = await fixture(t);
   await f.backend(f.request, AbortSignal.timeout(20_000), async payload => answer(payload));
   const pointer = await readFile(join(f.request.indexPath, 'CURRENT'), 'utf8');
-  const request = { ...f.request, retrievalMode: 'model', _host_model: { provider: 'invalid-shape', model: 'current-model' } };
+  const request = { ...f.request, _host_model: { provider: 'invalid-shape', model: 'current-model' } };
   const attempts = new Map();
   await assert.rejects(f.backend(request, AbortSignal.timeout(20_000), async payload => {
     const input = JSON.parse(payload.prompt); attempts.set(input.skill_id, (attempts.get(input.skill_id) || 0) + 1);
@@ -356,7 +356,7 @@ test('the original canvas-design response publishes on the first attempt with on
 
 test('an isolated relation failure publishes a partial graph after one last attempt', async t => {
   const f = await fixture(t, ['csv-first', 'csv-second', 'csv-third']);
-  const request = { ...f.request, retrievalMode: 'model' };
+  const request = f.request;
   const run = (args, infer) => f.backend(args, AbortSignal.timeout(20_000), infer);
   const current = join(request.indexPath, 'CURRENT');
   await run(request, async payload => answer(payload));
@@ -394,13 +394,17 @@ test('an isolated relation failure publishes a partial graph after one last atte
   assert.equal([...seen.values()].reduce((sum, count) => sum + count, 0), 4);
   assert.notEqual(await readFile(current, 'utf8'), previous);
   const resumed = [];
+  const priorEmbeddings = f.embeddings();
   const result = await run(retryable, async payload => {
     const input = JSON.parse(payload.prompt);
     resumed.push(input.skills.map(skill => skill.skill_id).join(','));
     return answer(payload);
   });
   assert.deepEqual(resumed, [failedPair]);
-  assert.deepEqual(result.cache_hits, { profiles: 3, relations: 2, embeddings: 0 });
+  assert.equal(result.cache_hits.profiles, 3);
+  assert.equal(result.cache_hits.relations, 2);
+  assert.ok(result.cache_hits.embeddings > 0);
+  assert.equal(f.embeddings(), priorEmbeddings);
   assert.equal(result.relation_counts.similar_to, 1);
   assert.notEqual(await readFile(current, 'utf8'), previous);
 });
@@ -474,7 +478,7 @@ test('publishes a usable snapshot and resumes the one missing decision out of 28
   assert.equal(first.candidate_pairs, 28);
   assert.equal(first.pending_relations, 1);
   assert.equal(first.relation_counts.similar_to, 27);
-  const targeted = { ...f.request, retrySnapshot: first.snapshot };
+  const targeted = { ...f.request, retrySnapshot: first.snapshot, _settings: {} };
   let rejectedCalls = 0;
   const stillPending = await f.backend(targeted, AbortSignal.timeout(20_000), async payload => {
     assert.ok(bad(...JSON.parse(payload.prompt).skills));
@@ -581,8 +585,8 @@ test('direct API builds through the common pipeline and falls back on explicit u
   });
   await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
   t.after(() => { api.closeAllConnections(); api.close(); });
-  const request = { ...f.request, retrievalMode: 'model', _host_model: undefined,
-    _settings: { api_key: 'fixture', model: 'fixture', base_url: `http://127.0.0.1:${api.address().port}/v1`, json_mode: 'auto' } };
+  const request = { ...f.request, _host_model: undefined,
+    _settings: { ...f.request._settings, api_key: 'fixture', model: 'fixture', base_url: `http://127.0.0.1:${api.address().port}/v1`, json_mode: 'auto' } };
   const progress = [];
   const result = await f.backend(request, AbortSignal.timeout(20_000), undefined, message => progress.push(message));
   assert.deepEqual(progress, ['正在复核剩余 1 对候选']);
@@ -644,7 +648,7 @@ test('an otherwise valid profile drops unexpected scenario and profile notes wit
 
 test('format correction retains original source-line evidence checks', async t => {
   const f = await fixture(t); const attempts = new Map();
-  await assert.rejects(f.backend({ ...f.request, retrievalMode: 'model' }, AbortSignal.timeout(20_000), async payload => {
+  await assert.rejects(f.backend(f.request, AbortSignal.timeout(20_000), async payload => {
     const input = JSON.parse(payload.prompt); const count = (attempts.get(input.skill_id) || 0) + 1; attempts.set(input.skill_id, count);
     const value = JSON.parse(answer(payload).content);
     if (count === 1) value.capability = 'needs format correction';
@@ -657,37 +661,37 @@ test('format correction retains original source-line evidence checks', async t =
   await assert.rejects(readFile(join(f.request.indexPath, 'CURRENT')), { code: 'ENOENT' });
 });
 
-test('default model analysis publishes a readable graph without embeddings and shares validated SDK caches', async t => {
+test('new analysis requires embeddings and can replace a readable legacy graph using cached judgments', async t => {
   const f = await fixture(t);
-  const request = { ...f.request, _settings: {} }; delete request.retrievalMode;
+  const request = { ...f.request }; delete request.retrievalMode;
   let calls = 0;
   const infer = async payload => { calls++; return answer(payload) };
   const run = request => f.backend(request, AbortSignal.timeout(20_000), infer);
+  await assert.rejects(run({ ...request, _settings: {} }), /Missing embedding settings/);
+  await assert.rejects(run({ ...request, retrievalMode: 'model' }), /不再支持无向量/);
+  assert.equal(calls, 0);
+  assert.equal(f.embeddings(), 0);
   const result = await run(request);
-  assert.equal(result.retrieval_mode, 'model');
+  assert.equal(result.retrieval_mode, 'vector');
   assert.equal(result.skill_count, 2); assert.equal(result.relation_counts.similar_to, 1);
-  assert.equal(calls, 3); assert.equal(f.embeddings(), 0);
-  const pointer = await readFile(join(request.indexPath, 'CURRENT'), 'utf8');
+  assert.equal(calls, 3);
+  const pointerPath = join(request.indexPath, 'CURRENT');
+  const pointer = await readFile(pointerPath, 'utf8');
   const snapshot = join(request.indexPath, pointer.trim());
-  const graph = JSON.parse(await readFile(join(snapshot, 'graph.json'), 'utf8'));
-  assert.equal(graph.embedding_model, ''); assert.equal(graph.embedding_base_url, '');
-  await assert.rejects(readFile(join(snapshot, 'embeddings.npz')), { code: 'ENOENT' });
+  const graphPath = join(snapshot, 'graph.json');
+  const graph = JSON.parse(await readFile(graphPath, 'utf8'));
+  await writeFile(graphPath, JSON.stringify({ ...graph, embedding_model: '', embedding_base_url: '' }));
+  await rm(join(snapshot, 'embeddings.npz'));
   const local = await f.backend({ action: 'local-library', sourcePath: f.skills, indexPath: request.indexPath });
   assert.equal(local.analysisStatus, 'ready'); assert.equal(local.graph.relations.length, 1);
-  assert.equal((await run(request)).cache_hits.relations, 1); assert.equal(calls, 3);
-  const beforeFailure = await readFile(join(request.indexPath, 'CURRENT'), 'utf8');
-  await assert.rejects(f.backend({ ...request, _host_model: { model: 'invalid-evidence' } }, AbortSignal.timeout(20_000), async payload => {
-    const response = JSON.parse(answer(payload).content);
-    if (response.capability) response.capability.evidence = [{ line: 9999 }];
-    return { content: JSON.stringify(response) };
-  }));
-  assert.equal(await readFile(join(request.indexPath, 'CURRENT'), 'utf8'), beforeFailure);
+  assert.equal(local.graph.embedding_model, '');
+  await assert.rejects(run({ ...request, _settings: {} }), /Missing embedding settings/);
+  assert.equal(await readFile(pointerPath, 'utf8'), pointer);
   await assert.rejects(f.backend({ ...f.request, action: 'route', query: 'CSV' }, AbortSignal.timeout(20_000), infer), /不含向量索引/);
-  // An explicit vector rebuild retains the original algorithm and reuses the
-  // same valid profile/relation cache while adding real embeddings.
   const vector = await run(f.request);
   assert.equal(vector.cache_hits.profiles, 2); assert.equal(vector.cache_hits.relations, 1);
   assert.equal(calls, 3); assert.ok(f.embeddings() > 0);
+  await readFile(join(request.indexPath, vector.snapshot, 'embeddings.npz'));
 });
 
 test('default model routing explores current sources before any graph and keeps SDK ID validation', async t => {
@@ -804,8 +808,8 @@ test('direct strict schemas accept single and mapped batch decisions without bri
   });
   await new Promise(resolve => api.listen(0, '127.0.0.1', resolve));
   t.after(() => { api.closeAllConnections(); api.close(); });
-  const request = { ...f.request, retrievalMode: 'model', _host_model: undefined,
-    _settings: { api_key: 'fixture', model: 'fixture', base_url: `http://127.0.0.1:${api.address().port}/v1`, json_mode: 'on' } };
+  const request = { ...f.request, _host_model: undefined,
+    _settings: { ...f.request._settings, api_key: 'fixture', model: 'fixture', base_url: `http://127.0.0.1:${api.address().port}/v1`, json_mode: 'on' } };
   const result = await f.backend(request, AbortSignal.timeout(20_000));
   assert.equal(result.relation_counts.similar_to, 3);
   assert.deepEqual(seen.map(([mode]) => mode).sort(), ['batch', 'batch', 'single']);

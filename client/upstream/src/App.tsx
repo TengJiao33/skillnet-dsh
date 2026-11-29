@@ -57,13 +57,14 @@ export interface WorkbenchContext {
   refresh: () => void
 }
 
-export default function App({ logoUrl = '/skillnet.png', headerActions, renderActions, renderOptions, renderLibraryManagement, renderGraphActions, renderGraphResult, renderSkillActions, renderSkillResult, emptyLibraryActions, compactControls = false }: {
+export default function App({ logoUrl = '/skillnet.png', headerActions, renderActions, renderOptions, renderLibraryManagement, renderGraphActions, renderGraphResult, renderSkillActions, renderSkillResult, emptyLibraryActions, renderEmptyGraphHint, compactControls = false }: {
   logoUrl?: string
   headerActions?: ReactNode
   renderActions?: (context: WorkbenchContext) => ReactNode
   renderOptions?: (context: WorkbenchContext) => ReactNode
   renderLibraryManagement?: (closeMenu: () => void, context: WorkbenchContext) => ReactNode
   emptyLibraryActions?: ReactNode
+  renderEmptyGraphHint?: (context: WorkbenchContext) => ReactNode
   renderGraphActions?: (context: WorkbenchContext) => ReactNode
   renderGraphResult?: (context: WorkbenchContext) => ReactNode
   renderSkillActions?: (context: WorkbenchContext) => ReactNode
@@ -697,9 +698,8 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
                         ? "分析结果不可用"
                         : "尚未建图"}
                     </strong>
-                    <span>
-                      点击关系区的“建图”生成技能关系。
-                    </span>
+                    {(localData?.analysisStatus !== 'error' && renderEmptyGraphHint?.(workbenchContext)) ||
+                      <span>点击关系区的“建图”生成技能关系。</span>}
                   </div>
                 ) : viewMode === 'graph' ? (
                   <div className="graph-canvas" ref={graphCanvas}>

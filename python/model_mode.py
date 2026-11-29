@@ -1,47 +1,8 @@
-"""Embedding-free candidate selection and routing for SkillNet 0.1.5."""
+"""Embedding-free task routing for SkillNet 0.1.5."""
 
 import json
-import re
 import tempfile
-from collections import Counter, defaultdict
 from pathlib import Path
-
-
-def candidate_pairs(skills, bm25_path, limit):
-    from skillnet_ai.analyzer import CandidatePair
-    from skillnet_ai.router.index import profile_text, search_bm25
-
-    hits = defaultdict(set)
-
-    def add(first, second, hint):
-        if first != second:
-            hits[tuple(sorted((first, second)))].add(hint)
-
-    if len(skills) <= limit + 1:
-        for i, first in enumerate(skills):
-            for second in skills[i + 1:]:
-                add(first.skill_id, second.skill_id, 'direct comparison')
-    else:
-        for skill in skills:
-            for other in [s for s in search_bm25(bm25_path, profile_text(skill), limit + 1)
-                          if s != skill.skill_id][:limit]:
-                add(skill.skill_id, other, 'lexical capability retrieval')
-            # Retain lexical handoff candidates as well as capability matches.
-            outputs = [*skill.profile.outputs, *(f for s in skill.profile.scenarios for f in s.after)]
-            query = ' '.join(f.text for f in outputs)
-            if query:
-                for other in [s for s in search_bm25(bm25_path, query, limit + 1)
-                              if s != skill.skill_id][:limit]:
-                    add(skill.skill_id, other, 'lexical handoff retrieval')
-
-    counts = Counter(s.name for s in skills)
-    aliases = {s.skill_id: s.skill_id for s in skills}
-    aliases.update({s.name: s.skill_id for s in skills
-                    if counts[s.name] == 1 and (s.name not in aliases or aliases[s.name] == s.skill_id)})
-    for skill in skills:
-        for name in set(re.findall(r'`([^`\n]+)`', skill.source)) & aliases.keys():
-            add(skill.skill_id, aliases[name], f'explicit reference in {skill.skill_id}: {name}')
-    return [CandidatePair(a, b, tuple(sorted(hints))) for (a, b), hints in sorted(hits.items())]
 
 
 def route(request, *, endpoint, options, backend):

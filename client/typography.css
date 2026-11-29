@@ -16,8 +16,8 @@
   line-height: 1.6;
 }
 body[data-ds-dark-theme] .skillnet-shell {
-  --sn-readable-label: var(--dsw-alias-label-primary);
-  --sn-readable-copy: var(--dsw-alias-label-secondary);
+  --sn-readable-label: var(--sn-text, #d5dde6);
+  --sn-readable-copy: var(--sn-text-secondary, #92a0ae);
   --sn-profile-title: var(--sn-accent);
   --sn-profile-tint: var(--sn-accent-bg);
   font-family: var(--sn-ui-font);

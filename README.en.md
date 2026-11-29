@@ -31,7 +31,7 @@ The plugin mounts into native DSH slots, follows the host language (Chinese / En
 | **Usage Dashboard** | 30-day call totals, active skill rate, graph & evaluation coverage dials, usage ranking bars, and unused skill list |
 | **Discover & Updates** | Browse and filter the public SkillNet catalog with always-on controls, inspect full packages before installing, review line-by-line update diffs, and restore removed installations |
 | **Chat Integration** | Quick skill picker in the chat composer with library switching, cross-library search, and direct cross-library invocation; structured in-chat cards for routing and search tool results |
-| **Graph & Routing** | Incremental profile and relationship analysis (`compose_with` / `similar_to`), runnable without embeddings or with an optional embedding model via the SkillNet SDK |
+| **Graph & Routing** | Graph builds use embeddings to shortlist candidate relationships. Task matching can use the DSH model before a graph exists. |
 | **Create & Evaluate** | Generate and edit `SKILL.md` drafts from prompts, DSH chats, task logs, documents (Markdown / TXT / DOCX / PPTX / PDF), or GitHub repositories, plus 5-dimension quality evaluation |
 | **Setup & Diagnostics** | Built-in Python virtual environment setup wizard on first launch; catalog, GitHub quota, and endpoint connectivity checks in Settings |
 
@@ -126,7 +126,9 @@ Use **Create** to turn a prompt, DSH conversation, task log, document (Markdown 
 ## Models & Local Data
 
 - **Model reuse**: Uses the current or selected DSH model by default. Routing, creation, evaluation, and query rewriting run in restricted DSH inference tasks that inherit only the model selection—never full conversation history or tool permissions.
-- **Optional overrides**: Configure separate OpenAI-compatible chat endpoints, embedding models, DeepSeek Messages routing endpoints, GitHub tokens, download mirrors, or custom catalog URLs in **Settings**, and verify them with **Check network and quota** / **Test connection**.
+- **Graph builds**: If no embedding model is configured, **Build graph** or **Update graph** opens setup. Choose SiliconFlow `BAAI/bge-m3`, OpenAI, local Ollama, or another OpenAI-compatible endpoint. SkillNet verifies the connection, saves the settings, and resumes the build. See the model page for SiliconFlow's free allowance. [SiliconFlow model page](https://www.siliconflow.cn/models/BAAI%2Fbge-m3)
+- **Everyday use**: Browse existing graphs, discover, install, create, evaluate individual skills, and match tasks without embedding settings. Task matching uses a compatible vector index when one is available.
+- **Advanced settings**: Save embedding settings directly, or configure independent chat and routing endpoints, GitHub access, download mirrors, or a custom catalog.
 - **Storage layout**:
   - Personal skills: `DSH_HOME/skills/`
   - Independent libraries: `DSH_HOME/skillnet/libraries/<name>/skills/`

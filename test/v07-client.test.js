@@ -17,6 +17,45 @@ async function component(file) {
   return module.exports;
 }
 
+test('embedding presets recognize saved providers and leave unfamiliar endpoints editable', async () => {
+  const { detectPreset, embeddingSummary, matchSavedPreset, safeEndpointHost, sameEmbeddingOrigin } = await component('embeddingPresets.ts');
+  assert.equal(detectPreset('', ''), 'siliconflow');
+  assert.equal(detectPreset('https://api.siliconflow.cn/v1/', 'BAAI/bge-m3'), 'siliconflow');
+  assert.equal(detectPreset('https://api.openai.com/v1', 'text-embedding-3-small'), 'openai');
+  assert.equal(detectPreset('http://localhost:11434/v1', 'bge-m3'), 'ollama');
+  assert.equal(detectPreset('http://localhost:11434/v1', 'local-model'), 'custom');
+  assert.equal(matchSavedPreset('', ''), null);
+  assert.equal(matchSavedPreset('https://other.invalid/v1', 'BAAI/bge-m3'), 'custom');
+  assert.equal(safeEndpointHost('https://user:secret@api.example.com/v1?token=123#frag'), 'api.example.com');
+  assert.equal(safeEndpointHost('not-a-url?token=123'), '');
+  assert.equal(embeddingSummary({ fields: { embedding_api_key: { value: 'never a raw key' } } }).configured, false);
+  assert.equal(sameEmbeddingOrigin('https://api.openai.com/v1', 'https://api.openai.com/v2'), true);
+  assert.equal(sameEmbeddingOrigin('https://api.openai.com/v1', 'https://api.siliconflow.cn/v1'), false);
+});
+
+test('embedding setup saves only after successful validation and keeps aborted drafts out of settings', async () => {
+  const { EmbeddingSetupDialog, verifyAndSaveEmbedding } = await component('EmbeddingSetupDialog.tsx');
+  const markup = renderToStaticMarkup(createElement(EmbeddingSetupDialog, { mode: 'update' }));
+  assert.match(markup, /已有图谱会继续保留/);
+  assert.match(markup, /type="password"/);
+  assert.match(markup, /验证并更新图谱/);
+  const draft = { embedding_base_url: 'https://fixture.invalid/v1', embedding_model: 'fixture' };
+  const calls = [];
+  const controller = new AbortController();
+  const run = (answer, signal = controller.signal) => verifyAndSaveEmbedding(draft, signal, () => calls.push('saving'), async (action, args) => {
+    calls.push(action);
+    assert.deepEqual(args, action === 'diagnose' ? { checks: ['embedding'], draft } : { values: draft });
+    return action === 'diagnose' ? { embedding: answer } : {};
+  });
+  await assert.rejects(run({ ok: false, message: '诊断失败。' }), /诊断失败/);
+  assert.deepEqual(calls.splice(0), ['diagnose']);
+  await assert.rejects(run({ ok: true }, AbortSignal.abort()), { name: 'AbortError' });
+  assert.deepEqual(calls.splice(0), ['diagnose']);
+  const connected = await run({ ok: true, dimensions: 3, ms: 12 });
+  assert.equal(connected.dimensions, 3);
+  assert.deepEqual(calls, ['diagnose', 'saving', 'settings']);
+});
+
 test('M1 stays quiet on clean scans and exposes escaped finding locations and focused lines', async () => {
   const { InjectionDetails, PackageSource } = await component('InjectionDetails.tsx');
   const render = props => renderToStaticMarkup(createElement(InjectionDetails, props));

@@ -35,20 +35,19 @@ def pointer(index):
     return f'flat:{flat.stat().st_mtime_ns}' if flat.exists() else None
 
 
-def configuration(request, client, options=None):
+def configuration(request, client, options=None, *, reuse_index=False):
     from host_adapter import host_client
     from skillnet_ai.core.config import model_endpoint
 
-    mode = request.get('retrievalMode', 'model')
-    if mode not in ('model', 'vector'):
-        raise ValueError('请选择仅使用模型或向量检索模式。')
+    if not reuse_index and request.get('retrievalMode', 'vector') not in ('auto', 'vector'):
+        raise ValueError('建图需要配置向量模型，已不再支持无向量建图模式。')
     if options is None:
         options = AnalysisOptions(timeout=120, json_mode=client.settings.json_mode if client.settings.json_mode != 'auto' else 'on')
+    embedding = None if reuse_index else model_endpoint(client.settings, 'embedding')
     selection = request.get('modelSelection')
     settings = host_client({'_host_model': selection}).settings if selection else client.settings
     endpoint = model_endpoint(settings, 'analysis')
-    embedding = model_endpoint(client.settings, 'embedding') if mode == 'vector' else None
-    config = {'mode': mode, 'model_key': [endpoint.base_url, endpoint.model, options.json_mode, options.reasoning_effort],
+    config = {'mode': 'vector', 'model_key': [endpoint.base_url, endpoint.model, options.json_mode, options.reasoning_effort],
               'embedding_key': [embedding.base_url, embedding.model] if embedding else None,
               'profile_version': PROFILE_VERSION, 'relation_version': RELATION_VERSION,
               'candidate_limit': options.candidate_limit, 'output_locale': OUTPUT_LOCALE}
@@ -109,9 +108,9 @@ def plan(request, client):
             return result
         if any(source.path != previous[source.skill_id].path for source in sources):
             return result
-        if graph.embedding_model != (embedding.model if embedding else '') or graph.embedding_base_url != (embedding.base_url if embedding else ''):
+        if graph.embedding_model != embedding.model or graph.embedding_base_url != embedding.base_url:
             return result
-        if embedding and not (snapshot / 'embeddings.npz').is_file():
+        if not (snapshot / 'embeddings.npz').is_file():
             return result
         try:
             published_config = json.loads((snapshot / 'analysis-config.json').read_text(encoding='utf-8'))
@@ -131,15 +130,11 @@ def plan(request, client):
         with tempfile.TemporaryDirectory(prefix='skillnet-update-check-') as temporary:
             bm25 = Path(temporary) / 'bm25.sqlite'
             build_bm25(skills, bm25)
-            if embedding:
-                texts = sdk.embedding_texts(skills)
-                vectors = [cached('embedding', [embedding.base_url, embedding.model, text.text]) for text in texts]
-                if any(value is None for value in vectors):
-                    return result
-                pairs = sdk.candidate_pairs(skills, texts, sdk.normalize([json.loads(value) for value in vectors]), bm25, options.candidate_limit)
-            else:
-                from model_mode import candidate_pairs
-                pairs = candidate_pairs(skills, bm25, options.candidate_limit)
+            texts = sdk.embedding_texts(skills)
+            vectors = [cached('embedding', [embedding.base_url, embedding.model, text.text]) for text in texts]
+            if any(value is None for value in vectors):
+                return result
+            pairs = sdk.candidate_pairs(skills, texts, sdk.normalize([json.loads(value) for value in vectors]), bm25, options.candidate_limit)
             relations = []
             for pair in pairs:
                 first, second = by_id[pair.first], by_id[pair.second]
@@ -358,16 +353,12 @@ def execute(request, client):
         # Can be repeated after interruption; only CURRENT publishes a graph.
         (stage / 'bm25.sqlite').unlink(missing_ok=True)
         build_bm25(skills, stage / 'bm25.sqlite')
-        if embedding:
-            import numpy as np
-            texts, matrix, hits = sdk.build_vectors(embedding, skills, cache, timeout=options.timeout,
-                                                  retries=options.request_retries, batch_size=options.embedding_batch_size)
-            pairs = sdk.candidate_pairs(skills, texts, matrix, stage / 'bm25.sqlite', options.candidate_limit)
-            np.savez(stage / 'embeddings.npz', ids=np.asarray([s.skill_id for s in skills]), vectors=matrix[:len(skills)])
-            state['embedding_hits'] = hits
-        else:
-            from model_mode import candidate_pairs
-            pairs = candidate_pairs(skills, stage / 'bm25.sqlite', options.candidate_limit)
+        import numpy as np
+        texts, matrix, hits = sdk.build_vectors(embedding, skills, cache, timeout=options.timeout,
+                                              retries=options.request_retries, batch_size=options.embedding_batch_size)
+        pairs = sdk.candidate_pairs(skills, texts, matrix, stage / 'bm25.sqlite', options.candidate_limit)
+        np.savez(stage / 'embeddings.npz', ids=np.asarray([s.skill_id for s in skills]), vectors=matrix[:len(skills)])
+        state['embedding_hits'] = hits
         state['pairs'] = [{'first': p.first, 'second': p.second, 'hints': p.hints} for p in pairs]
         save(state_path, state)
     for i, pair in enumerate(state['pairs']):
@@ -388,7 +379,7 @@ def execute(request, client):
     for i, pair in enumerate(state['pairs']):
         first, second, _ = relation_data(pair)
         relations.extend(sdk.normalize_relations(RelationJudgment.model_validate(state['judgments'][str(i)]), first, second))
-    graph = GraphSnapshot(embedding_model=embedding.model if embedding else '', embedding_base_url=embedding.base_url if embedding else '', skills=skills, relations=relations)
+    graph = GraphSnapshot(embedding_model=embedding.model, embedding_base_url=embedding.base_url, skills=skills, relations=relations)
     (stage / 'graph.json').write_text(graph.model_dump_json(indent=2), encoding='utf-8')
     if state.get('analysis_config') == config:
         save(stage / 'analysis-config.json', config)

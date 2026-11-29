@@ -210,7 +210,7 @@ test('conversation routing requires a caller and cancellation stops inference be
 test('conversation vector routing keeps the original graph and embedding prerequisites', async t => {
   const f = await fixture(t);
   const route = () => f.workspace.routeConversation({ query: 'task', retrievalMode: 'vector' }, f.execution);
-  await assert.rejects(route(), /向量检索.*建图/);
+  await assert.rejects(route(), /向量模型.*建图/);
   f.graph({ embedding_model: '' }); await assert.rejects(route(), /不含向量索引/);
   f.graph({ embedding_model: 'configured-embedding' }); await assert.rejects(route(), /配置/);
   assert.deepEqual(f.loads, []);

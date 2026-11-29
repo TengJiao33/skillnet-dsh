@@ -104,7 +104,7 @@ def execute(request):
             raise ValueError('复核小样本需要 DSH 模型。')
         from host_adapter import review_sample
         return review_sample(request)
-    if action in ('analyze', 'route') and request.get('retrievalMode', 'model') not in ('model', 'vector'):
+    if action == 'route' and request.get('retrievalMode', 'model') not in ('model', 'vector'):
         raise ValueError('请选择仅使用模型或向量检索模式。')
     if action == "analyze":
         from skillnet_ai import AnalysisOptions
@@ -118,7 +118,7 @@ def execute(request):
             from skillnet_ai.router.index import load_snapshot
             _, graph = load_snapshot(Path(request['indexPath']))
             if not graph.embedding_model:
-                raise ValueError('当前图谱不含向量索引，请启用向量检索后重新建图。')
+                raise ValueError('当前图谱不含向量索引，请更新图谱后重试。')
         if request.get('_host_model'):
             from host_adapter import route
             return route(request, client)

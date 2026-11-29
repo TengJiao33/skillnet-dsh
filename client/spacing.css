@@ -83,7 +83,7 @@
   border-color: #95cdbd;
 }
 .skillnet-shell :is(.compact-workbench .local-library-menu>summary, .dsh-taskbar>.primary-button, .dsh-taskbar>.dsh-workbench-action, .dsh-workbench-tools>summary):focus-visible {
-  outline: 2px solid #078b6b;
+  outline: 2px solid var(--sn-accent, #078b6b);
   outline-offset: 2px;
 }
 .skillnet-shell .dsh-tools-body,

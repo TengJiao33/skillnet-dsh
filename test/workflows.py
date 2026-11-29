@@ -64,9 +64,12 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 base = f'http://127.0.0.1:{server.server_port}/v1'
 settings = {'api_key': 'local-fixture', 'base_url': base, 'model': 'fixture-chat', 'embedding_api_key': 'local-fixture', 'embedding_base_url': base, 'embedding_model': 'fixture-embedding', 'explorer_api_key': 'local-fixture', 'explorer_base_url': base, 'explorer_model': 'fixture-chat', 'explorer_backend': 'dsh'}
 
+def request_worker(action, **kwargs):
+    process = subprocess.run([sys.executable, '-X', 'utf8', str(root / 'python/worker.py')], input=json.dumps({'action': action, 'retrievalMode': 'vector', '_settings': settings, **kwargs}), text=True, encoding='utf-8', capture_output=True, timeout=100)
+    return json.loads(process.stdout)
+
 def worker(action, **kwargs):
-    process = subprocess.run([sys.executable, str(root / 'python/worker.py')], input=json.dumps({'action': action, 'retrievalMode': 'vector', '_settings': settings, **kwargs}), text=True, encoding='utf-8', capture_output=True, timeout=100)
-    value = json.loads(process.stdout)
+    value = request_worker(action, **kwargs)
     if not value['ok']:
         raise AssertionError(f'{action}: {value["error"]}')
     return value['data']
@@ -95,17 +98,20 @@ try:
         assert created['drafts'][0]['validation']['valid']
         evaluated = worker('evaluate', path=str(library / 'fixture-one'), cache_dir=str(Path(temporary) / 'evaluation'))
         assert evaluated['safety']['level'] == 'Good'
-        # The existing advanced API option remains independent of retrieval
-        # mode: the embedding-free workflow must not resolve/use embeddings.
+        # An unbuilt library can still be routed through the chat model alone.
         independent = {key: value for key, value in settings.items() if not key.startswith('embedding_')}
         model_index = Path(temporary) / 'model-index'
         vector_calls = calls.count('/v1/embeddings')
-        model_graph = worker('analyze', sourcePath=str(library), indexPath=str(model_index), retrievalMode='model', _settings=independent)
-        assert model_graph['skill_count'] == 2
+        rejected = request_worker('analyze', sourcePath=str(library), indexPath=str(model_index), retrievalMode='model', _settings=independent)
+        assert not rejected['ok'] and '不再支持无向量建图' in rejected['error']['message']
+        assert not model_index.exists()
         model_route = worker('route', sourcePath=str(library), indexPath=str(model_index), query='Process fixture data', backend='dsh', retrievalMode='model', _settings=independent)
         assert model_route['skills'][0]['skill_id'] == 'fixture-one'
         assert calls.count('/v1/embeddings') == vector_calls
         assert len(model_route['source_versions']) == 2
-        print(json.dumps({'analyze': first, 'cache': second['cache_hits'], 'route': routed, 'create': [draft['name'] for draft in created['drafts']], 'evaluate': evaluated, 'requests': len(calls), 'provider': 'localhost protocol fixture, no real inference'}, ensure_ascii=False))
+        print(json.dumps({'analyze': {key: value for key, value in first.items() if key != 'index_dir'},
+                          'cache': second['cache_hits'], 'route': [skill['skill_id'] for skill in routed['skills']],
+                          'create': [draft['name'] for draft in created['drafts']], 'evaluate': evaluated,
+                          'requests': len(calls), 'provider': 'localhost protocol fixture, no real inference'}, ensure_ascii=False))
 finally:
     server.shutdown(); server.server_close()

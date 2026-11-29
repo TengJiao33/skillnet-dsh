@@ -2,6 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { userMessage } from './host-model.js';
+import { analysisMode, requireEmbedding } from './analysis-embedding.js';
 
 const instructions = [
   '建图分两个阶段进行：先逐个提炼技能的能力画像（输入、输出、工具、使用场景和限制），再根据画像和源码判断候选技能之间是否存在先后配合（compose_with）或功能相近（similar_to）的关系。',
@@ -81,9 +82,9 @@ export function createAnalysisConversation(ctx, { root, selected, configured, ho
     const item = await selected(args);
     const running = await latest(item);
     if (isRunning(running)) return { alreadyRunning: true, sessionId: running };
-    const mode = args.retrievalMode || 'model';
-    if (!['model', 'vector'].includes(mode)) throw new Error('请选择仅使用模型或向量检索模式。');
+    const mode = analysisMode(args.retrievalMode);
     if (args.modelSource === 'sdk') throw new Error('对话建图使用 DSH 模型，请先选择 DSH 模型。');
+    requireEmbedding((await configured({ action: 'settings' }, signal)).fields);
     const host = await hostModel.capture({ signal }, args.sessionId);
     const plan = await configured({ action: 'analysis-plan', sourcePath: item.sourcePath, indexPath: item.indexPath,
       retrievalMode: mode, modelSelection: host.selection }, signal);
@@ -106,7 +107,7 @@ export function createAnalysisConversation(ctx, { root, selected, configured, ho
       retrievalMode: mode, plan, status: 'draft', createdAt: new Date().toISOString() };
     await save(record);
     await markLatest(record);
-    return { sessionId, plan, prompt: `请为技能库「${item.name}」建立技能关系图。\n建图方式：${mode === 'vector' ? '向量检索（使用已配置的向量模型）' : '仅使用模型（无需向量配置）'}\n本次范围：${plan.summary}。\n\n${runInstructions}` };
+    return { sessionId, plan, prompt: `请为技能库「${item.name}」建立技能关系图。\n建图方式：向量检索（使用已配置的向量模型）\n本次范围：${plan.summary}。\n\n${runInstructions}` };
   }
   async function boundLibrary(record) {
     const item = await selected({ libraryId: record.libraryId });

@@ -46,7 +46,7 @@ export function ModelChoice({ value, onChange, onLoad, showRefresh = true }: { v
   </Select></label>{showRefresh && <button type="button" onClick={() => void load()}>刷新对话</button>}{error && <span role="alert">{error}</span>}</div>
 }
 
-export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skillId, enabled = true, compact = false, showHistory = false, onUse, onComplete, onRunningChange, onSettled, onPick, onLocate, onViewGraph, onRetryProfiles, onRetryRelations, onRetryBatch, retryDisabled }: { revision: number, latestTaskId?: string, sourcePath?: string, onlyAction?: string, skillId?: string, enabled?: boolean, compact?: boolean, showHistory?: boolean, onUse?: (task: any) => void, onComplete?: (task: any) => void, onRunningChange?: (running: boolean) => void, onSettled?: (task: any, wasRunning: boolean) => void, onPick?: (id: string) => void, onLocate?: (ids: string[]) => void, onViewGraph?: () => void, onRetryProfiles?: () => void, onRetryRelations?: (id: string) => void, onRetryBatch?: (id: string) => void, retryDisabled?: boolean }) {
+export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skillId, enabled = true, compact = false, showHistory = false, onUse, onComplete, onRunningChange, onSettled, onPick, onLocate, onViewGraph, onRetryProfiles, onRetryRelations, onRetryBatch, onConfigureEmbedding, retryDisabled }: { revision: number, latestTaskId?: string, sourcePath?: string, onlyAction?: string, skillId?: string, enabled?: boolean, compact?: boolean, showHistory?: boolean, onUse?: (task: any) => void, onComplete?: (task: any) => void, onRunningChange?: (running: boolean) => void, onSettled?: (task: any, wasRunning: boolean) => void, onPick?: (id: string) => void, onLocate?: (ids: string[]) => void, onViewGraph?: () => void, onRetryProfiles?: () => void, onRetryRelations?: (id: string) => void, onRetryBatch?: (id: string) => void, onConfigureEmbedding?: () => void, retryDisabled?: boolean }) {
   const { remoteEvaluateAndCreateExtras } = useFeatures()
   const [tasks, setTasks] = useState<any[] | null>(null)
   const [history, setHistory] = useState<any[]>([])
@@ -201,6 +201,8 @@ export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skill
             {copied === detail.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
             <span aria-live="polite">{copied === detail.id ? '已复制' : copied === 'failed:' + detail.id ? '复制失败，重试' : '复制'}</span>
           </button>
+          {onConfigureEmbedding && /向量|embedding|\b40[13]\b|认证|API 密钥|API key|连接/i.test(detail.error) &&
+            <button type="button" onClick={onConfigureEmbedding}>检查向量模型配置</button>}
         </div>
         <pre role="alert">{detail.error}</pre>
       </div> : <p role="alert">{detail.error}</p>)}

@@ -10,14 +10,14 @@
   --sn-select-shadow: 0 8px 28px #193e5217, 0 2px 6px #193e520a;
 }
 body[data-ds-dark-theme] .skillnet-shell {
-  --sn-select-surface: var(--dsw-alias-bg-layer-2);
-  --sn-select-text: var(--dsw-alias-label-primary);
-  --sn-select-border: var(--dsw-alias-border-l2);
-  --sn-select-muted: var(--dsw-alias-label-secondary);
-  --sn-select-hover: var(--dsw-alias-interactive-bg-hover);
-  --sn-select-selected: var(--dsw-alias-state-business-tertiary);
-  --sn-select-accent: var(--dsw-alias-state-business-primary);
-  --sn-select-shadow: 0 8px 28px #0005, 0 2px 6px #0003;
+  --sn-select-surface: var(--sn-surface-overlay, #21262e);
+  --sn-select-text: var(--sn-text, #d5dde6);
+  --sn-select-border: var(--sn-border, rgba(210, 224, 236, 0.1));
+  --sn-select-muted: var(--sn-text-secondary, #92a0ae);
+  --sn-select-hover: var(--sn-hover, rgba(214, 228, 240, 0.055));
+  --sn-select-selected: var(--sn-accent-bg, rgba(74, 186, 154, 0.13));
+  --sn-select-accent: var(--sn-accent, #5cc4a5);
+  --sn-select-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 .skillnet-shell button.sn-select[role=combobox] {
   display: inline-flex;

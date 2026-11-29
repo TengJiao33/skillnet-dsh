@@ -24,7 +24,6 @@ from conversation_analysis import (OUTPUT_LANGUAGE_GUIDE, configuration, pointer
                                    relation_cache_key, save)
 from host_adapter import (ANALYSIS_HOST_TIMEOUT_MS, RejectedOutput, check_phase_failures, host_result, prefill_relations,
                           structured_host_response)
-from model_mode import candidate_pairs as lexical_pairs
 from prompts import RELATION_BATCH_OBJECT_SYSTEM
 
 
@@ -161,9 +160,7 @@ def analyze(request, client, options):
     selection = request.get('_host_model')
     retry_snapshot = request.get('retrySnapshot')
     settings = {**request, 'modelSelection': selection}
-    if retry_snapshot:
-        settings['retrievalMode'] = 'model'  # A targeted retry uses the published indexes.
-    _, embedding, config = configuration(settings, client, options)
+    _, embedding, config = configuration(settings, client, options, reuse_index=bool(retry_snapshot))
     model_key = config['model_key']
     previous = pointer(index)
     sources = sdk.read_skills(source)
@@ -227,19 +224,15 @@ def analyze(request, client, options):
                 timings['profiles'] = round(after_profiles - start, 3)
                 bm25 = stage / 'bm25.sqlite'
                 build_bm25(skills, bm25)
-                embedding_hits = 0
-                if embedding:
-                    texts, matrix, embedding_hits = build_vectors(skills, embedding, cache, options)
-                    pairs = sdk.candidate_pairs(skills, texts, matrix, bm25, options.candidate_limit)
-                    np.savez(stage / 'embeddings.npz', ids=np.asarray([s.skill_id for s in skills]), vectors=matrix[:len(skills)])
-                else:
-                    pairs = lexical_pairs(skills, bm25, options.candidate_limit)
+                texts, matrix, embedding_hits = build_vectors(skills, embedding, cache, options)
+                pairs = sdk.candidate_pairs(skills, texts, matrix, bm25, options.candidate_limit)
+                np.savez(stage / 'embeddings.npz', ids=np.asarray([s.skill_id for s in skills]), vectors=matrix[:len(skills)])
                 after_candidates = monotonic()
                 timings['retrieval'] = round(after_candidates - after_profiles, 3)
                 profile_hits = sum(hit for _, hit in extracted)
                 edges = []
-                graph = GraphSnapshot(skills=skills, relations=[], embedding_model=embedding.model if embedding else '',
-                                      embedding_base_url=embedding.base_url if embedding else '')
+                graph = GraphSnapshot(skills=skills, relations=[], embedding_model=embedding.model,
+                                      embedding_base_url=embedding.base_url)
             relation_start = monotonic()
             timings['screen'] = 0
             pending = []

@@ -7,6 +7,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createBackend, pythonExecutable } from '../src/backend.js';
 import { createAnalysisConversation } from '../src/analysis-conversation.js';
+import { embeddingFields } from '../src/analysis-embedding.js';
+
+const configuredFields = { fields: Object.fromEntries(embeddingFields.map(name => [name, { value: true }])) };
 
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'skillnet-conversation-'));
@@ -16,6 +19,17 @@ async function fixture(t) {
     await mkdir(join(skills, name));
     await writeFile(join(skills, name, 'SKILL.md'), `---\nname: ${name}\ndescription: Process CSV rows\n---\n# CSV\nProcess CSV rows and report findings.\n`);
   }
+  let embeddings = 0;
+  const server = createServer(async (req, res) => {
+    const chunks = []; for await (const chunk of req) chunks.push(chunk);
+    const input = JSON.parse(Buffer.concat(chunks)); embeddings++;
+    assert.equal(req.url, '/v1/embeddings');
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ object: 'list', data: input.input.map((_text, index) => ({ object: 'embedding', index, embedding: [1, 0, 0] })), model: 'fixture-vector' }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => { server.closeAllConnections(); server.close(); });
+  const settings = { embedding_api_key: 'fixture-only', embedding_model: 'fixture-vector', embedding_base_url: `http://127.0.0.1:${server.address().port}/v1` };
   const backend = createBackend({
     resolveExecutable: async value => value,
     spawn(spec) {
@@ -29,8 +43,9 @@ async function fixture(t) {
   });
   t.after(() => backend.dispose());
   const request = { action: 'analysis-step', sourcePath: skills, indexPath: join(root, 'index'), runPath: join(root, 'run'), modelSelection: { provider: 'fixture', model: 'current', reasoningEffort: 'high' } };
-  const step = args => backend({ ...request, ...args }, AbortSignal.timeout(20_000));
-  return { root, skills, request, step, backend };
+  const configured = (args, signal) => backend({ _settings: settings, ...args }, signal);
+  const step = args => configured({ ...request, ...args }, AbortSignal.timeout(20_000));
+  return { root, skills, request, step, backend: configured, embeddings: () => embeddings };
 }
 function answer(task) {
   if (task.kind === 'profile') return { capability: { text: 'CSV processing ' + task.payload.skill_id, evidence: [{ line: 6 }] }, when_to_use: [], scenarios: [], inputs: [], outputs: [], constraints: [], tools: [] };
@@ -118,7 +133,8 @@ test('source/model changes, stale steps and missing explicit vector configuratio
   const f = await fixture(t); const first = await f.step();
   await assert.rejects(f.step({ modelSelection: { provider: 'other', model: 'current' } }), /模型或建图模式已改变/);
   await assert.rejects(f.step({ stepId: 'profile:unknown', result: {} }), /步骤已过期/);
-  await assert.rejects(f.step({ retrievalMode: 'vector', runPath: join(f.root, 'vector') }), /Missing embedding settings/);
+  await assert.rejects(f.step({ retrievalMode: 'vector', _settings: {}, runPath: join(f.root, 'vector') }), /Missing embedding settings/);
+  await assert.rejects(f.step({ retrievalMode: 'model' }), /不再支持无向量/);
   await writeFile(join(f.skills, 'csv-first', 'SKILL.md'), '---\nname: csv-first\ndescription: changed\n---\nNew source\n');
   await assert.rejects(f.step({ stepId: first.task.stepId, result: answer(first.task) }), /源码已改变/);
   await assert.rejects(readFile(join(f.request.indexPath, 'CURRENT')), { code: 'ENOENT' });
@@ -134,19 +150,10 @@ test('a concurrent newer graph prevents stale publication', async t => {
 });
 
 test('explicit vector steps retain SDK embeddings, candidate judgments and the published vector index', async t => {
-  const f = await fixture(t); let embeddings = 0;
-  const server = createServer(async (req, res) => {
-    const chunks = []; for await (const chunk of req) chunks.push(chunk);
-    const input = JSON.parse(Buffer.concat(chunks)); embeddings++;
-    assert.equal(req.url, '/v1/embeddings');
-    res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ object: 'list', data: input.input.map((_text, index) => ({ object: 'embedding', index, embedding: [1, 0, 0] })), model: 'fixture-vector' }));
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => { server.closeAllConnections(); server.close(); });
-  Object.assign(f.request, { retrievalMode: 'vector', _settings: { embedding_api_key: 'fixture-only', embedding_model: 'fixture-vector', embedding_base_url: `http://127.0.0.1:${server.address().port}/v1` } });
+  const f = await fixture(t);
+  f.request.retrievalMode = 'vector';
   const result = await finish(f, await f.step());
-  assert.ok(embeddings > 0); assert.equal(result.result.retrieval_mode, 'vector');
+  assert.ok(f.embeddings() > 0); assert.equal(result.result.retrieval_mode, 'vector');
   const snapshot = (await readFile(join(f.request.indexPath, 'CURRENT'), 'utf8')).trim();
   const graph = JSON.parse(await readFile(join(f.request.indexPath, snapshot, 'graph.json'), 'utf8'));
   assert.equal(graph.embedding_model, 'fixture-vector');
@@ -168,9 +175,20 @@ test('preparing a graph conversation checks changes, then creates only a fresh u
     agents: { get: id => agents.get(id) }, tools: { guard: fn => { guard = fn; } },
   };
   const plan = { added: 4, modified: 0, removed: 0, reusableProfiles: 25, pendingProfiles: 4, upToDate: false, summary: '新增 4 项，复用 25 项画像，待分析 4 项' };
-  const options = { root, selected: async () => item, configured: async request => { assert.equal(request.action, 'analysis-plan'); assert.deepEqual(request.modelSelection, selection); return plan; }, hostModel: { capture: async () => ({ selection }) }, locks: new Set() };
+  let embeddingReady = false;
+  const options = { root, selected: async () => item, configured: async request => {
+    if (request.action === 'settings') return embeddingReady ? configuredFields : { fields: {} };
+    assert.equal(request.action, 'analysis-plan');
+    assert.equal(request.retrievalMode, 'vector');
+    assert.deepEqual(request.modelSelection, selection);
+    return plan;
+  }, hostModel: { capture: async () => ({ selection }) }, locks: new Set() };
   const analysis = createAnalysisConversation(ctx, options);
-  const draft = await analysis.draft({}); const second = await analysis.draft({});
+  await assert.rejects(analysis.draft({}), { code: 'EMBEDDING_REQUIRED' });
+  await assert.rejects(analysis.draft({ retrievalMode: 'model' }), /不再支持无向量/);
+  assert.equal(calls.length, 0);
+  embeddingReady = true;
+  const draft = await analysis.draft({}); const second = await analysis.draft({ retrievalMode: 'auto' });
   assert.notEqual(draft.sessionId, second.sessionId); assert.match(draft.prompt, /^请为技能库「个人库」建立技能关系图/);
   assert.match(draft.prompt, /先调用 skillnet_analyze 领取当前步骤/);
   assert.match(draft.prompt, /建图方式：.+\n本次范围：/);
@@ -309,6 +327,7 @@ test('reclaiming the same step does not reset the validation retry limit', async
     root, selected: async () => item, locks: new Set(),
     hostModel: { capture: async () => ({ selection: { provider: 'fixture', model: 'fixed' } }) },
     configured: async request => {
+      if (request.action === 'settings') return configuredFields;
       if (request.action === 'analysis-plan') return { summary: '新增 1 项' };
       return request.stepId ? invalid : pending;
     },
@@ -336,7 +355,7 @@ test('an up-to-date graph does not create a conversation, workspace or draft rec
     workspaceRegistry: { create() { throw new Error('No new workspace'); } },
     sessionController: { create() { throw new Error('No new conversation'); } },
   }, { root, selected: async () => ({ sourcePath: root, indexPath: join(root, '.skillnet') }),
-    configured: async request => { assert.equal(request.action, 'analysis-plan'); return { upToDate: true }; },
+    configured: async request => { if (request.action === 'settings') return configuredFields; assert.equal(request.action, 'analysis-plan'); return { upToDate: true }; },
     hostModel: { capture: async () => ({ selection: { provider: 'fixture', model: 'same' } }) }, locks: new Set() });
   const reply = await analysis.draft({});
   assert.equal(reply.upToDate, true);

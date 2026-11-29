@@ -17,7 +17,7 @@ export function graphLabel(skill: Skill) {
     }
     if (prefix.length === text.length) return [prefix, '']
     const space = prefix.lastIndexOf(' ')
-    const split = space > prefix.length / 2 ? space : prefix.length
+    const split = space > 0 && space >= prefix.length / 3 ? space : prefix.length
     return [text.slice(0, split), text.slice(split).trimStart()]
   }
   const [first, rest] = wrap(skillShortName(skill))
