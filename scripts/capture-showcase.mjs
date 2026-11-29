@@ -170,21 +170,40 @@ async function seed() {
   const relations = [];
   if (wave >= 2) {
     for (const [id, display, description] of [
-      ['weekly-notes', '整理各部门周报并生成分析摘要', '整理每周记录。'],
-      ['summary-tables', 'summary-tables', '按主题整理报表。'],
-      ['source-review', 'source-review', '复核结果。'],
+      ['weekly-notes', 'weekly-notes', '按主题整理各部门周报并生成分析摘要。'],
+      ['summary-tables', 'summary-tables', '汇总多表指标并输出结构化对比明细。'],
+      ['source-review', 'source-review', '交叉核对原始数据与复核记录。'],
+      ['chart-export', 'chart-export', '将核对后的报表数据绘制为矢量图表。'],
+      ['csv-cleaner', 'csv-cleaner', '清洗缺失值、编码和日期格式，准备规范 CSV。'],
+      ['anomaly-audit', 'anomaly-audit', '检查字段异常波动并输出审计条目。'],
+      ['pdf-brief', 'pdf-brief', '将分析摘要与图表排版为 PDF 简报。'],
+      ['slide-deck', 'slide-deck', '把阶段性汇总整理为汇报幻灯片。'],
       ['paper-outline', 'paper-outline', '准备文章纲要。'],
     ]) {
-      const text = `---\nname: ${id}\ndescription: ${description}\n---\n# ${description}\n`;
+      const text = `---\nname: ${id}\ndescription: ${description}\n---\n# ${description}\n\n检查输入格式与必要字段。\n\n输出标准化的中间结果供下游复用。\n`;
       const file = join(home, 'skills', id, 'SKILL.md');
       await save(file, text);
       skills.push({ skill_id: id, name: display, source: text, path: file, content_hash: 'fixture',
         profile: { ...profileFields, scenarios: [], capability: field(description, 5) } });
     }
-    const edge = (source, target, type, scenario) => ({ source, target, type,
-      contexts: [{ scenario, explanation: '按相同输入格式串联检查与整理。', conditions: [], source_evidence: [{ line: 5 }], target_evidence: [{ line: 5 }] }] });
-    relations.push(edge('report-check', 'weekly-notes', 'compose_with', '整理周报'), edge('report-check', 'summary-tables', 'compose_with', '整理明细'),
-      edge('weekly-notes', 'source-review', 'similar_to', '复核周报'), edge('summary-tables', 'source-review', 'compose_with', '核对汇总'));
+    const edge = (source, target, type, scenario, explanation = '按相同输入格式串联检查与整理。', conditions = []) => ({ source, target, type,
+      contexts: [{ scenario, explanation, conditions, source_evidence: [{ line: 5 }, { line: 7 }], target_evidence: [{ line: 5 }, { line: 7 }] }] });
+    relations.push(
+      edge('report-check', 'weekly-notes', 'compose_with', '整理周报与复核摘要',
+        '先由 report-check 校对原始报表字段与异常值，再交由 weekly-notes 按部门合并成周报摘要与待复核清单。',
+        ['原始报表需包含日期与部门字段', '异常记录以独立清单传递给下游汇总']),
+      edge('report-check', 'summary-tables', 'compose_with', '输出分部门汇总表'),
+      edge('summary-tables', 'report-check', 'compose_with', '回溯核对汇总异常'),
+      edge('report-check', 'source-review', 'similar_to', '数据字段与口径复核'),
+      edge('report-check', 'chart-export', 'compose_with', '核对后绘制矢量图表'),
+      edge('csv-cleaner', 'report-check', 'compose_with', '清洗后进入报表校验'),
+      edge('report-check', 'anomaly-audit', 'similar_to', '异常字段与波动审计'),
+      edge('report-check', 'anomaly-audit', 'compose_with', '移交异常清单复审'),
+      edge('report-check', 'pdf-brief', 'compose_with', '生成定期 PDF 简报'),
+      edge('report-check', 'slide-deck', 'compose_with', '整理周会汇报幻灯片'),
+      edge('weekly-notes', 'source-review', 'similar_to', '复核周报'),
+      edge('summary-tables', 'chart-export', 'compose_with', '汇总表转图表'),
+    );
   }
   await save(join(snapshot, 'graph.json'), JSON.stringify({ schema_version: 1, embedding_model: '', embedding_base_url: '', skills, relations }));
   await save(join(home, 'skills/.skillnet/CURRENT'), 'snapshot-demo\n');
@@ -203,7 +222,7 @@ async function seed() {
     startedAt: '2026-11-29T09:00:00Z', result: { drafts: [{ name: draftSkillName, path: draft, metadata: { description: '将每周记录整理成报告。' }, validation: { valid: true }, source: draftSource }] } });
   if (wave === 3) {
     const ts = new Date().toISOString();
-    const records = ['report-check', 'report-check', 'weekly-notes'].map(skillId =>
+    const records = ['report-check', 'report-check', 'report-check', 'report-check', 'report-check', 'weekly-notes', 'weekly-notes', 'weekly-notes', 'chart-export', 'chart-export', 'csv-cleaner'].map(skillId =>
       ({ ts, event: 'draft_used', libraryId: '00000000-0000-4000-8000-000000000001', skillId, skillName: skillId }));
     await save(join(home, 'skillnet/usage.jsonl'), records.map(record => JSON.stringify(record)).join('\n') + '\n');
   }
@@ -519,8 +538,8 @@ try {
     if (!off('m11')) {
       await usage.click();
       const modal = panel.getByRole('dialog', { name: '使用情况' });
-      await modal.getByText(workbenchOnly || off('m8') ? /共 5 个技能/ : /共 6 个技能/).waitFor();
-      await modal.getByRole('button', { name: /report-check.*近 30 天 [23] 次/ }).waitFor();
+      await modal.getByText(workbenchOnly || off('m8') ? /共 10 个技能/ : /共 11 个技能/).waitFor();
+      await modal.getByRole('button', { name: /report-check.*近 30 天 [56] 次/ }).waitFor();
       await delay(750);
       await variants('m11-usage', modal);
       await modal.getByRole('button', { name: /report-check/ }).click();
