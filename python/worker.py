@@ -109,7 +109,8 @@ def execute(request):
     if action == "analyze":
         from skillnet_ai import AnalysisOptions
         from graph_build import analyze
-        workers = min(request.get('max_workers', 2), 4) if request.get('_host_model') else request.get('max_workers', 8)
+        capacity = 8 if request.get('_host_model') else 12
+        workers = max(1, min(request.get('max_workers', capacity), capacity))
         options = AnalysisOptions(max_workers=workers, timeout=120, embedding_batch_size=32,
                                   json_mode=client.settings.json_mode if client.settings.json_mode != "auto" else "on")
         return analyze(request, client, options)
@@ -169,32 +170,13 @@ def execute(request):
             raise ValueError("请输入搜索内容。")
         mode = "keyword" if browsing else request.get("mode", "keyword")
         limit = (18 if request.get("diverseBrowse") else 12) if browsing else request.get("limit", 5)
-        try:
-            results = client.search(
-                q=query.strip(),
-                mode=mode,
-                limit=limit,
-                sort_by="stars" if browsing else request.get("sort_by", "relevance"),
-                threshold=request.get("threshold", 0.8),
-                category=request.get("category") or None,
-                page=request.get("page", 1),
-                min_stars=request.get("min_stars", 0),
-            )
-        except Exception as exc:
-            if browsing and limit > 12 and any(code in str(exc) for code in ("504", "502", "503", "timed out", "Timeout")):
-                limit = 12
-                results = client.search(
-                    q=query.strip(),
-                    mode=mode,
-                    limit=limit,
-                    sort_by="stars",
-                    threshold=request.get("threshold", 0.8),
-                    category=request.get("category") or None,
-                    page=request.get("page", 1),
-                    min_stars=request.get("min_stars", 0),
-                )
-            else:
-                raise
+        args = dict(q=query.strip(), mode=mode, sort_by="stars" if browsing else request.get("sort_by", "relevance"),
+                    threshold=request.get("threshold", 0.8), category=request.get("category") or None,
+                    page=request.get("page", 1), min_stars=request.get("min_stars", 0))
+        if browsing:
+            results, limit = discover(client.settings.skillnet_api_url, args, limit)
+        else:
+            results = client.search(limit=limit, **args)
         return {
             "query": query.strip(),
             "mode": mode,
@@ -268,6 +250,29 @@ def describe(root, url=None, *, scan=True):
     return detail
 
 
+def discover(endpoint, args, limit):
+    from requests.exceptions import HTTPError, Timeout
+    from skillnet_ai.searcher import SkillNetSearcher
+
+    searcher = SkillNetSearcher(skillnet_api_url=endpoint)
+    with searcher.session as session:
+        # The pinned SDK sets a timeout inside search(). Override it on this session only.
+        get = session.get
+        def get_with_timeout(url, **kwargs):
+            return get(url, **{**kwargs, 'timeout': request_timeout})
+
+        session.get = get_with_timeout
+        for size, request_timeout in ((limit, 12), (max(1, limit // 2), 15)):
+            try:
+                return searcher.search(limit=size, **args), size
+            except Timeout:
+                pass
+            except HTTPError as error:
+                if error.response is None or error.response.status_code not in (502, 503, 504):
+                    raise
+    raise RuntimeError('SkillNet 目录服务响应超时，请稍后重试。') from None
+
+
 def respond(line, local_service=False, route_service=False):
     try:
         request = json.loads(line)
@@ -294,7 +299,16 @@ def respond(line, local_service=False, route_service=False):
     return 0 if result["ok"] else 1
 
 
+def normalize_proxy_bypass():
+    # httpx expects a bare IPv6 loopback address in NO_PROXY.
+    for name in ('NO_PROXY', 'no_proxy'):
+        if name in os.environ:
+            hosts = os.environ[name].split(',')
+            os.environ[name] = ','.join('::1' if host.strip() == '[::1]' else host for host in hosts)
+
+
 def main():
+    normalize_proxy_bypass()
     local = '--local-service' in sys.argv[1:]
     route = '--route-service' in sys.argv[1:]
     if local or route:

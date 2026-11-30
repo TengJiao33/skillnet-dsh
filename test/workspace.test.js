@@ -414,6 +414,75 @@ test('first open creates the native user skill directory under the resolved DSH 
   assert.deepEqual(await workspace.config(), { sourcePath });
 });
 
+test('the automatic routing setting persists and leaves manual skill selection available', async t => {
+  const agent = { id: 'manual-session' };
+  const f = await evaluationFixture(t, { agentFor: async () => agent }, ['fixture']);
+  f.ctx.workingDirectory = { ensure: async () => f.path };
+  const signal = new AbortController().signal;
+  const execution = { agent, signal };
+  f.useNative({ get: async name => ({ name, path: join(f.path, name, 'SKILL.md'), invocation: { userInvocable: true } }) });
+  assert.deepEqual(await f.workspace.routingConfig(), { enabled: true });
+  await assert.rejects(f.workspace.routingConfig({ enabled: 'false' }), /布尔值/);
+  assert.deepEqual(await f.workspace.routingConfig({ enabled: false }), { enabled: false });
+  const stored = JSON.parse(await readFile(join(f.home, 'skillnet/settings.json'), 'utf8'));
+  assert.equal(stored.routing_enabled, false);
+  assert.equal(stored.model, 'fixture');
+  await assert.rejects(f.workspace.routeConversation({ query: 'task' }, execution), /自动路由已关闭/);
+  await assert.rejects(f.workspace.continueConversationRoute({ resumeId: 'prior' }, execution), /自动路由已关闭/);
+  const [skill] = await f.workspace.quickSkills({}, signal);
+  assert.equal(skill.name, 'fixture');
+  assert.equal((await f.workspace.useSkill({ libraryId: skill.libraryId, skillId: skill.id, sessionId: agent.id }, signal)).reference, '/fixture ');
+  assert.deepEqual(await f.workspace.routingConfig({ enabled: true }), { enabled: true });
+  assert.equal(JSON.parse(await readFile(join(f.home, 'skillnet/settings.json'), 'utf8')).routing_enabled, true);
+});
+
+test('running and terminal build history preserve the latest committed counters and duration', async t => {
+  for (const outcome of ['killed', 'failed', 'completed']) {
+    const f = await fixture(t);
+    const gate = Promise.withResolvers();
+    const workspace = createWorkspace(f.ctx, async (request, signal, _invoke, report) => {
+      if (request.action === 'settings') return f.workspace.settings();
+      if (request.action === 'local-library') return { source: { skills: [] } };
+      if (request.action === 'analysis-plan') return { upToDate: false };
+      assert.equal(request.action, 'analyze');
+      assert.equal(request.max_workers, 12);
+      const done = new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        void gate.promise.then(resolve, reject);
+      });
+      report('正在提取技能画像', { stage: 'profiles', totalSkills: 5, profilesCached: 2, profilesGenerated: 0, profilesDone: 2 });
+      report('技能画像已落盘', { stage: 'profiles', profilesDone: 3, profilesGenerated: 1, concurrency: 3, rateLimitWaitSec: 5 });
+      return done;
+    }, { home: f.home });
+    const task = await workspace.start({ action: 'analyze', libraryId: f.item.id, modelSource: 'sdk' });
+    await until(() => f.ctx.jobs.get(task.id).progress === '技能画像已落盘');
+    const current = (await workspace.tasks()).items.find(item => item.id === task.id);
+    assert.equal(current.progressDetail.profilesCached, 2);
+    assert.equal(current.progressDetail.profilesGenerated, 1);
+    assert.equal(current.progressDetail.concurrency, 3);
+    assert.ok(current.progressDetail.rateLimitWaitSec > 0);
+    assert.equal(current.durationSeconds, current.progressDetail.elapsedSeconds);
+    if (outcome === 'killed') await workspace.cancel({ id: task.id });
+    else if (outcome === 'failed') gate.reject(new Error('fixture failure'));
+    else gate.resolve({ skill_count: 4, pending_profiles: ['missing'], candidate_pairs: 6, pending_relations: 2,
+      cache_hits: { profiles: 2, relations: 1 } });
+    await f.ctx.jobs.get(task.id).hooks.done;
+    const fresh = createWorkspace(f.ctx, () => assert.fail('History must use persisted metadata'), { home: f.home });
+    const saved = await fresh.getTask(task.id);
+    assert.equal(saved.status, outcome);
+    assert.equal(saved.progress, '技能画像已落盘');
+    assert.equal(saved.progressDetail.stage, outcome);
+    assert.equal(saved.progressDetail.rateLimitWaitSec, 0);
+    assert.equal(saved.progressDetail.profilesCached, 2);
+    assert.equal(saved.progressDetail.profilesGenerated, outcome === 'completed' ? 2 : 1);
+    assert.equal(saved.progressDetail.concurrency, 3);
+    assert.equal(saved.durationSeconds, saved.progressDetail.elapsedSeconds);
+    assert.ok(saved.durationSeconds >= current.durationSeconds);
+    if (outcome === 'completed') assert.equal(saved.progressDetail.relationsDone, 4);
+    else assert.match(saved.error, outcome === 'failed' ? /fixture failure/ : /取消/);
+  }
+});
+
 test('a new graph job uses the resolved effort for profiles, relations and cache identity', async t => {
   const original = { provider: 'host', model: 'current', reasoningEffort: 'high' };
   const invoked = [];
@@ -554,7 +623,7 @@ test('a real unbuilt library reopens with its saved default index path without c
 
 test('native personal libraries are named clearly and reopening preserves an explicitly chosen project library', async t => {
   const f = await fixture(t);
-  assert.equal(f.item.name, 'DSH 个人技能库');
+  assert.equal(f.item.name, '我的技能库');
   const projectSkills = join(f.home, 'project-skills');
   await mkdir(projectSkills);
   await f.workspace.connect({ sourcePath: projectSkills });

@@ -15,7 +15,29 @@ const secrets = ['api_key', 'embedding_api_key', 'explorer_api_key', 'github_tok
 const fields = ['base_url', 'model', 'embedding_base_url', 'embedding_model', 'explorer_base_url', 'explorer_model', 'json_mode', 'skillnet_api_url', 'github_mirror'];
 const settingNames = { api_key: '分析模型 API 密钥', embedding_api_key: '向量模型 API 密钥', embedding_base_url: '向量模型地址', embedding_model: '向量模型名称', explorer_api_key: 'DSH 探索器 API 密钥', explorer_base_url: 'DeepSeek Messages 地址', explorer_model: '探索器模型名称' };
 const actionNames = { analyze: '建图', route: '任务路由', create: '创建技能', evaluate: '评估技能', 'evaluate-batch': '批量评估' };
-const personalLibraryName = 'DSH 个人技能库';
+const personalLibraryName = '我的技能库';
+const legacyPersonalLibraryName = 'DSH 个人技能库';
+const buildProgressIntervalMs = 1_500;
+const elapsedSeconds = (startedAt, end = Date.now()) => Math.max(0, Math.round((end - Date.parse(startedAt)) / 100) / 10) || 0;
+
+function finishBuildProgress(record) {
+  record.durationSeconds = elapsedSeconds(record.startedAt, Date.parse(record.finishedAt));
+  const detail = { ...record.progressDetail };
+  if (detail.rateLimitWaitSec > 0 && /^模型限流/.test(detail.note || '')) delete detail.note;
+  const result = record.result;
+  if (record.status === 'completed' && Number.isInteger(result?.skill_count)) {
+    const profilesFailed = result.pending_profiles?.length ?? detail.profilesFailed ?? 0;
+    const profilesCached = result.retried_candidates === undefined ? result.cache_hits?.profiles ?? detail.profilesCached ?? 0 : detail.profilesCached ?? result.skill_count;
+    const relationsTotal = result.candidate_pairs ?? detail.relationsTotal;
+    const relationsPending = result.pending_relations ?? detail.relationsPending ?? 0;
+    const relationsCached = result.cache_hits?.relations ?? detail.relationsCached ?? 0;
+    Object.assign(detail, { totalSkills: result.skill_count + profilesFailed, profilesDone: result.skill_count, profilesCached,
+      profilesGenerated: Math.max(0, result.skill_count - profilesCached), profilesFailed });
+    if (relationsTotal !== undefined) Object.assign(detail, { relationsTotal, relationsDone: relationsTotal - relationsPending,
+      relationsCached, relationsPending, relationsJudged: Math.max(0, relationsTotal - relationsPending - relationsCached) });
+  }
+  record.progressDetail = { ...detail, stage: record.status, elapsedSeconds: record.durationSeconds, rateLimitWaitSec: 0 };
+}
 export const reviewSampleFile = new URL('../.local/relation-review-sample.json', import.meta.url);
 const credential = key => `DSH_SKILLNET_${key.toUpperCase()}`;
 const same = (a, b) => Boolean(a && b) && (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
@@ -90,12 +112,13 @@ function routeLimit(k, message) {
   return limit;
 }
 
-export function createWorkspace(ctx, run, library, hostModel) {
+export function createWorkspace(ctx, run, library, hostModel, { onRoutingChanged, onCatalogEndpointChanged } = {}) {
   const root = join(library.home, 'skillnet');
   const taskStore = createTaskStore(root);
   const usageStore = createUsageStore(root);
   let mutation = Promise.resolve();
   const locks = new Set();
+  const activeAnalysis = new Map();
   const evaluationBatches = new Set();
   const recentRoutes = new WeakMap();
   const turnRoutes = new WeakMap();
@@ -126,7 +149,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
     }
     if (['local-library', 'check', 'validate'].includes(request.action)) return run(request, signal);
     if (request.action === 'discover') {
-      const { skillnet_api_url } = await read('settings.json', {});
+      const skillnet_api_url = Object.hasOwn(request, 'skillnet_api_url') ? request.skillnet_api_url : await catalogEndpoint();
       return run({ ...request, _settings: { skillnet_api_url } }, signal);
     }
     if (request.action === 'source-status') {
@@ -151,10 +174,25 @@ export function createWorkspace(ctx, run, library, hostModel) {
     }
     return run({ ...payload, _settings: settings }, signal, invokeHost, onProgress);
   }
+  async function catalogEndpoint() { return (await read('settings.json', {})).skillnet_api_url; }
+  async function routingConfig(args = {}) {
+    if (!Object.hasOwn(args, 'enabled')) return { enabled: (await read('settings.json', {})).routing_enabled !== false };
+    const { enabled } = args;
+    if (typeof enabled !== 'boolean') throw new Error('enabled 必须是布尔值。');
+    return serial(async () => {
+      const settings = await read('settings.json', {});
+      if (settings.routing_enabled !== enabled) {
+        await save('settings.json', { ...settings, routing_enabled: enabled });
+        await onRoutingChanged?.(enabled);
+      }
+      return { enabled };
+    });
+  }
   async function settings(args = {}, signal) {
     if (args.values || args.clearSecrets?.length) await serial(async () => {
       const changes = validatedSettings(args.values ?? {}, [...fields, ...secrets]);
       const values = await read('settings.json', {});
+      const previousEndpoint = values.skillnet_api_url;
       if (changes.embedding_base_url && !changes.embedding_api_key && !args.clearSecrets?.includes('embedding_api_key') &&
           (await ctx.credentials.resolve(credential('embedding_api_key')))?.value) {
         checkEmbeddingKeyOrigin(values.embedding_base_url, changes.embedding_base_url);
@@ -168,6 +206,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
       for (const key of secrets) if (changes[key]?.trim()) await ctx.credentials.set(credential(key), changes[key].trim());
       for (const key of args.clearSecrets || []) if (secrets.includes(key)) await ctx.credentials.unset(credential(key));
       await save('settings.json', values);
+      if (values.skillnet_api_url !== previousEndpoint) onCatalogEndpointChanged?.();
     });
     return configured({ action: 'settings' }, signal);
   }
@@ -202,7 +241,12 @@ export function createWorkspace(ctx, run, library, hostModel) {
     }
     return run({ action: 'diagnose', checks: [...new Set(checks)], ...(draft && { useDraft: true }), _settings: settings }, signal);
   }
-  const workspaceState = () => read('workspace.json', { libraries: [] });
+  const normalizePersonalLibrary = item => item && !item.managed && same(item.sourcePath, join(library.home, 'skills')) && item.name === legacyPersonalLibraryName
+    ? { ...item, name: personalLibraryName } : item;
+  const workspaceState = async () => {
+    const state = await read('workspace.json', { libraries: [] });
+    return { ...state, libraries: (state.libraries || []).map(normalizePersonalLibrary) };
+  };
   async function connectPath(state, args, signal, select) {
     if (!isAbsolute(args.sourcePath || '')) throw new Error('请填写技能库的绝对路径。');
     const sourcePath = await realpath(args.sourcePath);
@@ -321,15 +365,23 @@ export function createWorkspace(ctx, run, library, hostModel) {
   async function taskStatus(task) {
     // Finished records outlive DSH's in-memory registry. Reading their saved
     // results must not depend on a job still being retained by the host.
-    if (!['running', 'stopping'].includes(task.status)) return { ...task, progress: null };
+    if (!['running', 'stopping'].includes(task.status)) return { ...task, progress: task.progress ?? null };
     let live;
     try { live = ctx.jobs.get(task.id, task.owner); }
     catch (error) { if (error.message !== `unknown job ${task.id}`) throw error; }
     if (!live) {
       Object.assign(task, { status: 'failed', error: 'DSH 已重启或作业已退出，这个任务已中断。请重新运行。', finishedAt: new Date().toISOString() });
+      if (task.action === 'analyze') finishBuildProgress(task);
       await taskStore.write(task);
     }
-    return { ...task, progress: live?.progress || null };
+    const analysis = activeAnalysis.get(task.id);
+    if (live && analysis) {
+      const elapsed = elapsedSeconds(task.startedAt);
+      return { ...task, progress: analysis.record.progress, durationSeconds: elapsed,
+        progressDetail: { ...analysis.record.progressDetail, elapsedSeconds: elapsed,
+          rateLimitWaitSec: Math.max(0, Math.ceil((analysis.rateUntil - Date.now()) / 1_000)) } };
+    }
+    return { ...task, progress: live?.progress || task.progress || null };
   }
   async function getTask(id, owner) { return taskStatus(await taskStore.get(id, owner)); }
   async function tasks(args = {}, owner) {
@@ -601,10 +653,8 @@ export function createWorkspace(ctx, run, library, hostModel) {
       if (relationHost && !request.retrySnapshot) {
         relationHost = (await hostModel.forRelationReview?.(host, execution.signal)) ?? host;
       }
-      if (relationHost) {
-        request._host_model = relationHost.selection;
-        request.max_workers = 4;
-      }
+      if (relationHost) request._host_model = relationHost.selection;
+      if (lock) request.max_workers = relationHost ? 8 : 12;
       if (lock && (request.retrySnapshot || host || args.modelSource === 'sdk')) {
         const legacy = await analysisConversation.status({ libraryId: item.id });
         if (legacy?.status === 'running') throw new Error('这个技能库正在建图。');
@@ -628,7 +678,37 @@ export function createWorkspace(ctx, run, library, hostModel) {
             record.profileReasoningEffort = relationHost.selection.reasoningEffort ?? 'default';
             record.relationReasoningEffort = record.profileReasoningEffort;
           }
-          job.updateProgress(request.retrySnapshot ? '正在复核待判候选' : `正在${actionNames[action]}`);
+          const initial = request.retrySnapshot ? '正在复核待判候选' : `正在${actionNames[action]}`;
+          const analysis = lock && { record, rateUntil: 0 };
+          let lastSaved = Date.now(), timer, saving = Promise.resolve();
+          if (analysis) {
+            record.progress = initial;
+            record.durationSeconds = 0;
+            record.progressDetail = { stage: 'planning', totalSkills: 0, profilesDone: 0, profilesCached: 0, profilesGenerated: 0,
+              profilesFailed: 0, concurrency: 1, maxConcurrency: request.max_workers, rateLimitWaitSec: 0, elapsedSeconds: 0 };
+            activeAnalysis.set(record.id, analysis);
+          }
+          function persistProgress() {
+            clearTimeout(timer);
+            timer = undefined;
+            lastSaved = Date.now();
+            const snapshot = { ...record, modelSessions: [...record.modelSessions] };
+            saving = saving.then(() => taskStore.write(snapshot)).catch(() => {
+              ctx.logger?.warn('SkillNet 无法保存本次建图的中间进度。');
+            });
+          }
+          function report(message, detail) {
+            if (!analysis || record.status !== 'running') return;
+            const stageChanged = detail?.stage && detail.stage !== record.progressDetail.stage;
+            if (detail?.rateLimitWaitSec !== undefined) analysis.rateUntil = Date.now() + detail.rateLimitWaitSec * 1_000;
+            if (message) { record.progress = message; job.updateProgress(message); }
+            record.durationSeconds = elapsedSeconds(record.startedAt);
+            record.progressDetail = { ...record.progressDetail, ...detail, elapsedSeconds: record.durationSeconds };
+            const remaining = buildProgressIntervalMs - (Date.now() - lastSaved);
+            if (stageChanged || remaining <= 0) persistProgress();
+            else timer ??= setTimeout(persistProgress, remaining).unref();
+          }
+          job.updateProgress(initial);
           const done = (async () => {
             try {
               await taskStore.write(record);
@@ -639,13 +719,18 @@ export function createWorkspace(ctx, run, library, hostModel) {
               if (action === 'evaluate') request.cache_dir = join(artifacts, 'evaluation');
               const invoke = host ? (payload, signal) => hostModel.invoke(relationHost ?? host, payload, signal, async id => {
                 record.modelSessions.push(id);
-                if (payload.label) job.updateProgress(`正在${payload.label}`);
+                if (payload.label) {
+                  if (analysis) report(`正在${payload.label}`);
+                  else job.updateProgress(`正在${payload.label}`);
+                }
                 if (action !== 'analyze') await taskStore.write(record);
               }) : undefined;
-              const runModel = invoke && action === 'analyze' ? createAnalysisPacer(invoke, message => job.updateProgress(message)) : invoke;
+              const runModel = invoke && analysis ? createAnalysisPacer(invoke, message => report(message), {
+                maxCapacity: request.max_workers, onState: state => report(undefined, state),
+              }) : invoke;
               record.result = action === 'evaluate'
                 ? await evaluatePackage(request, record, controller.signal, runModel)
-                : await configured(request, controller.signal, runModel, action === 'analyze' ? message => job.updateProgress(message) : undefined);
+                : await configured(request, controller.signal, runModel, analysis ? report : undefined);
               record.status = 'completed';
               if (action === 'route' && record.result?.skills) await recordUsage('route_recommended', record.result.skills.map(skill => usagePick(item, skill)));
             } catch (error) {
@@ -653,9 +738,17 @@ export function createWorkspace(ctx, run, library, hostModel) {
               record.status = controller.signal.aborted ? 'killed' : 'failed';
               record.error = controller.signal.aborted ? '作业已取消。' : error.name === 'TimeoutError' && error.message === 'The operation was aborted due to timeout' ? `${actionNames[action]}执行超时，已完成的缓存与已有图谱保留。` : error.message;
             } finally {
-              if (lock) locks.delete(lock);
               record.finishedAt = new Date().toISOString();
-              await taskStore.write(record);
+              if (analysis) {
+                clearTimeout(timer);
+                await saving;
+                finishBuildProgress(record);
+              }
+              try { await taskStore.write(record); }
+              finally {
+                if (analysis) activeAnalysis.delete(record.id);
+                if (lock) locks.delete(lock);
+              }
             }
             // Source versions are for handoff validation, not model output.
             // Keep large libraries from filling the native job output budget.
@@ -968,7 +1061,9 @@ export function createWorkspace(ctx, run, library, hostModel) {
     return result;
   }
   async function inConversation(execution, operation) {
-    const { agent, signal } = execution;
+    const { enabled } = await routingConfig();
+    if (!enabled) throw new Error('自动路由已关闭，如需使用请在 SkillNet 面板开启。');
+    const { agent, signal } = execution || {};
     if (!agent) throw new Error('请在当前 DSH 对话中调用技能路由。');
     signal.throwIfAborted();
     if (activeRoutes.has(agent)) throw new Error('当前对话已有技能路由正在处理，请等它结束。');
@@ -1324,7 +1419,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
     return lastPath ? { sourcePath: lastPath } : createDefault();
   }
   const analysisConversation = createAnalysisConversation(ctx, { root, selected, configured, hostModel, locks });
-  return { configured, start, reviewSample, analysisConversation, routeConversation, continueConversationRoute, settings, diagnose, listLibraries, connect, forget, tasks, getTask, latestEvaluation, publish, editDraft, useRoute, routeDraft, useSkill, skillStatus, skillValidation, previewLocal, composeDraft, quickSkills, quickMatch, recordDraft, usageSummary, createDefault, createNamed, installTargets, install, config,
+  return { configured, start, reviewSample, analysisConversation, routeConversation, continueConversationRoute, routingConfig, catalogEndpoint, settings, diagnose, listLibraries, connect, forget, tasks, getTask, latestEvaluation, publish, editDraft, useRoute, routeDraft, useSkill, skillStatus, skillValidation, previewLocal, composeDraft, quickSkills, quickMatch, recordDraft, usageSummary, createDefault, createNamed, installTargets, install, config,
     async cancel(args) { const task = await getTask(args.id); if (!['running', 'stopping'].includes(task.status)) return task; await ctx.jobs.kill(task.id, task.owner, '已从 SkillNet 面板取消'); return getTask(task.id); },
   };
 }

@@ -30,6 +30,16 @@ class RejectedOutput(ValueError):
     """A model response still failed validation after its format correction."""
 
 
+class AnalysisRateLimitError(Exception):
+    """A graph build exhausted its single-request retries."""
+
+
+def progress_frame(message, detail):
+    with _host_write:
+        print(json.dumps({'type': 'analysis-progress', 'progress': message, 'detail': detail}, ensure_ascii=False),
+              file=_output, flush=True)
+
+
 def check_phase_failures(passed, failures):
     if failures:
         remaining = f'\n另有 {len(failures) - 5} 项未通过。' if len(failures) > 5 else ''
@@ -74,6 +84,8 @@ def host_result(payload):
         _output.flush()
     result = host_reply(request_id)
     if not result.get('ok'):
+        if result.get('code') == 'ANALYSIS_RATE_LIMIT':
+            raise AnalysisRateLimitError(result['error'])
         raise RuntimeError(result.get('error') or 'DSH 模型调用失败。')
     return result['data']
 
@@ -387,7 +399,8 @@ def batch_decisions(system, anchor, batch, blocks, timeout_ms, infer):
     return parse_batch_decisions(response['content'], candidates, truncated=response.get('truncated', False))
 
 
-def prefill_relations(cache, skills, pairs, model_key, options, *, allow_unresolved=False, pending_pairs=None, infer=host_result, batch_size=RELATION_BATCH_SIZE, retry_only=False, report_progress=False):
+def prefill_relations(cache, skills, pairs, model_key, options, *, allow_unresolved=False, pending_pairs=None, infer=host_result,
+                      batch_size=RELATION_BATCH_SIZE, retry_only=False, progress=None):
     from skillnet_ai import analyzer as sdk
     from skillnet_ai.core.models import RelationJudgment
     from skillnet_ai.router.wiki import numbered
@@ -400,6 +413,10 @@ def prefill_relations(cache, skills, pairs, model_key, options, *, allow_unresol
         key = relation_cache_key(model_key, by_id[pair.first], by_id[pair.second])
         if cache.get('relation', key) is None:
             keys[pair] = key
+    if progress:
+        hits = len(pairs) - len(keys)
+        progress.update('正在复核候选关系', stage='relations', relationsTotal=len(pairs), relationsDone=hits,
+                        relationsCached=hits, relationsJudged=0, relationsPending=len(keys))
     if not keys:
         return 0
 
@@ -414,6 +431,8 @@ def prefill_relations(cache, skills, pairs, model_key, options, *, allow_unresol
         if judgment.decision.outcome == 'related':
             judgment.decision.relations = edges
         cache.put('relation', keys[pair], judgment.model_dump_json())
+        if progress:
+            progress.update('正在复核候选关系', increments={'relationsDone': 1, 'relationsJudged': 1, 'relationsPending': -1})
 
     def judge_single(pair):
         first, second = by_id[pair.first], by_id[pair.second]
@@ -473,8 +492,8 @@ def prefill_relations(cache, skills, pairs, model_key, options, *, allow_unresol
             failures = [error for group in pool.map(judge_batch, relation_batches(keys, sizes, batch_size)) for error in group]
             remaining = [pair for pair, _ in failures] if pending_pairs is not None and len(failures) <= FINAL_REVIEW_LIMIT else []
         if remaining:
-            if report_progress:
-                print(json.dumps({'type': 'relation-progress', 'remaining': len(remaining)}), file=_output, flush=True)
+            if progress:
+                progress.update(f'正在复核剩余 {len(remaining)} 对候选')
             failures = [error for error in pool.map(final_review, remaining) if error]
     if pending_pairs is not None:
         pending_pairs.extend([pair.first, pair.second] for pair, _ in failures)

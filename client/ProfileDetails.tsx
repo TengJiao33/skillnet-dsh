@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { api } from './api'
 import type { ProfileScenario } from './upstream/src/data'
 
@@ -8,7 +9,7 @@ export function ValidationDetails({ value }: { value: Validation | null }) {
   const messages = [...(value?.errors || []), ...(value?.warnings || [])]
   if (!messages.length) return null
   return <details className="dsh-injection-details">
-    <summary>结构提示（{messages.length}）</summary>
+    <summary><ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" /><span>结构提示（{messages.length}）</span></summary>
     <ul>{messages.map((message, index) => <li key={index}>{message}</li>)}</ul>
   </details>
 }

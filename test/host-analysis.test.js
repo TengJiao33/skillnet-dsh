@@ -43,7 +43,7 @@ async function fixture(t, names = ['csv-first', 'csv-second']) {
     },
   });
   t.after(() => backend.dispose());
-  const request = { action: 'analyze', retrievalMode: 'vector', sourcePath: skills, indexPath: join(root, 'index'), _host_model: { provider: 'fixture-a', model: 'current-model' }, _settings: { embedding_api_key: 'fixture-vector-key', embedding_base_url: `http://127.0.0.1:${server.address().port}/v1`, embedding_model: 'fixture-vector' } };
+  const request = { action: 'analyze', max_workers: 2, retrievalMode: 'vector', sourcePath: skills, indexPath: join(root, 'index'), _host_model: { provider: 'fixture-a', model: 'current-model' }, _settings: { embedding_api_key: 'fixture-vector-key', embedding_base_url: `http://127.0.0.1:${server.address().port}/v1`, embedding_model: 'fixture-vector' } };
   return { root, skills, backend, request, embeddings: () => embeddingCalls };
 }
 
@@ -515,9 +515,14 @@ test('a fresh final judgment closes the remaining pair before publishing', async
       if (!payload.label.startsWith('复核剩余')) return { content: '{}' };
     }
     return answer(payload);
-  }, message => progress.push(message));
+  }, (message, detail) => progress.push({ message, detail }));
   assert.equal(singles.length, 3);
-  assert.deepEqual(progress, ['正在复核剩余 1 对候选']);
+  assert.ok(progress.some(frame => frame.message === '正在复核剩余 1 对候选'));
+  assert.deepEqual([...new Set(progress.map(frame => frame.detail.stage))], ['planning', 'profiles', 'vectors', 'relations', 'publishing']);
+  assert.equal(progress.findLast(frame => frame.detail.stage === 'profiles').detail.profilesGenerated, 3);
+  assert.equal(progress.findLast(frame => frame.detail.stage === 'vectors').detail.candidatePairs, 3);
+  assert.equal(progress.at(-1).detail.relationsJudged, 3);
+  assert.equal(progress.at(-1).detail.relationsPending, 0);
   assert.equal(result.pending_relations, 0);
   assert.equal(result.relation_counts.similar_to, 3);
   assert.equal(result.cache_hits.relations, 0);
@@ -525,13 +530,13 @@ test('a fresh final judgment closes the remaining pair before publishing', async
   assert.equal(config.pending_pairs, undefined);
 });
 
-test('host bridge admits four simultaneous profile requests for the adaptive pacer', async t => {
-  const f = await fixture(t, ['csv-a', 'csv-b', 'csv-c', 'csv-d']);
+test('host bridge admits eight simultaneous profile requests for the adaptive pacer', async t => {
+  const f = await fixture(t, Array.from({ length: 8 }, (_, i) => 'csv-' + i));
   const ready = Promise.withResolvers();
   let inFlight = 0;
-  await f.backend({ ...f.request, max_workers: 4 }, AbortSignal.timeout(20_000), async payload => {
+  await f.backend({ ...f.request, max_workers: 8 }, AbortSignal.timeout(20_000), async payload => {
     if (payload.phase === 'profile') {
-      if (++inFlight === 4) ready.resolve();
+      if (++inFlight === 8) ready.resolve();
       await ready.promise;
       inFlight--;
     }
@@ -588,8 +593,9 @@ test('direct API builds through the common pipeline and falls back on explicit u
   const request = { ...f.request, _host_model: undefined,
     _settings: { ...f.request._settings, api_key: 'fixture', model: 'fixture', base_url: `http://127.0.0.1:${api.address().port}/v1`, json_mode: 'auto' } };
   const progress = [];
-  const result = await f.backend(request, AbortSignal.timeout(20_000), undefined, message => progress.push(message));
-  assert.deepEqual(progress, ['正在复核剩余 1 对候选']);
+  const result = await f.backend(request, AbortSignal.timeout(20_000), undefined, (message, detail) => progress.push({ message, detail }));
+  assert.ok(progress.some(frame => frame.message === '正在复核剩余 1 对候选'));
+  assert.ok(progress.some(frame => frame.detail.concurrency === 2 && frame.detail.maxConcurrency === 2));
   assert.equal(attempts, 3);
   assert.equal(result.pending_relations, 0);
   assert.equal(result.relation_counts.similar_to, 3);
@@ -731,25 +737,31 @@ test('default model routing explores current sources before any graph and keeps 
   assert.notEqual(updated.source_versions['csv-first'], result.source_versions['csv-first']);
 });
 
-test('analysis cancellation stops a waiting host call without publishing an index', async t => {
+test('analysis cancellation after a progress frame preserves its committed profile and stops a waiting host call', async t => {
   const f = await fixture(t); const controller = new AbortController();
   delete f.request.retrievalMode;
-  const ready = Promise.withResolvers();
+  const ready = Promise.withResolvers(), waiting = Promise.withResolvers();
   let started = 0, cancelled = 0;
-  const pending = f.backend(f.request, controller.signal, async (_payload, signal) => {
-    if (++started === 2) ready.resolve();
+  const pending = f.backend(f.request, controller.signal, async (payload, signal) => {
+    started++;
+    if (JSON.parse(payload.prompt).skill_id === 'csv-first') return answer(payload);
+    waiting.resolve();
     return new Promise((_resolve, reject) => {
       const abort = () => { cancelled++; reject(signal.reason); };
       if (signal.aborted) abort();
       else signal.addEventListener('abort', abort, { once: true });
     });
-  });
+  }, (_message, detail) => { if (detail.profilesGenerated === 1) ready.resolve(); });
   const stopped = assert.rejects(pending);
-  await Promise.race([ready.promise, setTimeout(15_000, undefined, { ref: false }).then(() => controller.abort())]);
+  await Promise.race([Promise.all([ready.promise, waiting.promise]), setTimeout(15_000, undefined, { ref: false }).then(() => controller.abort())]);
   controller.abort();
   await stopped;
   assert.equal(started, 2);
-  assert.equal(cancelled, 2);
+  assert.equal(cancelled, 1);
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = new DatabaseSync(join(f.request.indexPath, 'cache.sqlite'), { readOnly: true });
+  try { assert.equal(db.prepare("SELECT COUNT(*) AS n FROM results WHERE namespace='profile'").get().n, 1); }
+  finally { db.close(); }
   await assert.rejects(readFile(join(f.request.indexPath, 'CURRENT')), { code: 'ENOENT' });
 });
 

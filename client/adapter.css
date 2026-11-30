@@ -316,38 +316,39 @@
 @container skillnet-panel (width >= 1080px) {
   .skillnet-shell:not(.dsh-other-page)>.compact-workbench { display: flex; flex-direction: column; height: 100%; }
   .skillnet-shell .compact-workbench>.site-header { flex: none; }
-  .skillnet-shell:not(.dsh-other-page)>.compact-workbench>main { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; margin: 0 auto; padding-bottom: 20px; }
+  .skillnet-shell .compact-workbench .site-header-inner { max-width: 1760px; padding-inline: 20px; }
+  .skillnet-shell:not(.dsh-other-page)>.compact-workbench>main { display: flex; flex-direction: column; flex: 1; min-height: 0; width: 100%; max-width: 1760px; margin: 0 auto; padding-inline: 20px; padding-bottom: 16px; }
   .skillnet-shell .compact-workbench .dataset-controls,
   .skillnet-shell .compact-workbench .dsh-operations { flex: none; }
   .skillnet-shell .compact-workbench .workspace {
     display: grid;
-    grid-template-columns: minmax(190px, .75fr) minmax(600px, 2fr) minmax(300px, 1.15fr);
+    grid-template-columns: minmax(232px, .82fr) minmax(580px, 2.08fr) minmax(305px, 1.1fr);
     flex: 1;
     min-height: min-content;
   }
   .skillnet-shell .compact-workbench :is(.skill-panel, .detail-panel) { display: flex; flex-direction: column; min-height: 0; }
   .skillnet-shell .compact-workbench :is(.panel-title, .search-box, .list-caption) { flex: none; }
   .skillnet-shell .compact-workbench :is(.skill-list, .inspector-content) { flex: 1 1 0; min-height: 0; max-height: none; }
-  .skillnet-shell .compact-workbench .graph-canvas { position: relative; min-height: calc(600px * 460 / 680); }
+  .skillnet-shell .compact-workbench .graph-canvas { position: relative; min-height: calc(580px * 460 / 680); }
   .skillnet-shell .compact-workbench .graph-canvas .graph-svg { position: absolute; inset: 0; height: 100%; }
   .skillnet-shell .compact-workbench .graph-empty { min-height: 280px; }
 }
 
 @container skillnet-panel (1080px <= width < 1200px) {
   .skillnet-shell .compact-workbench .workspace {
-    grid-template-columns: minmax(180px, .7fr) minmax(500px, 1.85fr) minmax(280px, 1.1fr);
+    grid-template-columns: minmax(216px, .78fr) minmax(480px, 1.85fr) minmax(280px, 1.05fr);
   }
-  .skillnet-shell .compact-workbench .graph-canvas { min-height: calc(500px * 460 / 680); }
-  .skillnet-shell .compact-workbench .graph-canvas .graph-svg { min-width: 500px; }
+  .skillnet-shell .compact-workbench .graph-canvas { min-height: calc(480px * 460 / 680); }
+  .skillnet-shell .compact-workbench .graph-canvas .graph-svg { min-width: 480px; }
 }
 
 @container skillnet-panel (width < 1080px) {
   .skillnet-shell .compact-workbench>main,
-  .skillnet-shell .compact-workbench .site-header-inner { padding-inline: 20px; }
+  .skillnet-shell .compact-workbench .site-header-inner { padding-inline: 16px; }
   .skillnet-shell .compact-workbench .header-link { display: none; }
   .skillnet-shell .compact-workbench .workspace {
     display: grid;
-    grid-template-columns: clamp(190px, 23cqi, 244px) minmax(0, 1fr);
+    grid-template-columns: clamp(210px, 24cqi, 260px) minmax(0, 1fr);
     min-height: 0;
     margin-bottom: 20px;
   }

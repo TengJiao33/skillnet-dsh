@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { Dataset, Skill } from './data'
 import type { LocalLibrary, LocalLibraryData } from './localLibrary'
-import { ArrowRight, ChevronDown, CircleHelp, FolderOpen, FolderPlus, GitBranch, RefreshCw, Search, Settings2, Unlink, Upload, X } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronRight, CircleHelp, FolderOpen, FolderPlus, GitBranch, RefreshCw, Search, Settings2, Unlink, Upload, X } from 'lucide-react'
 import { relationLabel } from './data'
 import { SkillInspector, RelationInspector, SourceDialog } from './Inspectors'
 import { hasCustomAnalysisDirectory, useWorkspace } from './useWorkspace'
@@ -57,12 +57,13 @@ export interface WorkbenchContext {
   refresh: () => void
 }
 
-export default function App({ logoUrl = '/skillnet.png', headerActions, renderActions, renderOptions, renderLibraryManagement, renderGraphActions, renderGraphResult, renderSkillActions, renderSkillResult, emptyLibraryActions, renderEmptyGraphHint, compactControls = false }: {
+export default function App({ logoUrl = '/skillnet.png', headerActions, renderActions, renderOptions, renderLibraryManagement, renderListActions, renderGraphActions, renderGraphResult, renderSkillActions, renderSkillResult, emptyLibraryActions, renderEmptyGraphHint, compactControls = false }: {
   logoUrl?: string
   headerActions?: ReactNode
   renderActions?: (context: WorkbenchContext) => ReactNode
   renderOptions?: (context: WorkbenchContext) => ReactNode
   renderLibraryManagement?: (closeMenu: () => void, context: WorkbenchContext) => ReactNode
+  renderListActions?: (context: WorkbenchContext) => ReactNode
   emptyLibraryActions?: ReactNode
   renderEmptyGraphHint?: (context: WorkbenchContext) => ReactNode
   renderGraphActions?: (context: WorkbenchContext) => ReactNode
@@ -109,6 +110,7 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
   const [relationType, setRelationType] = useState<'all' | 'compose_with' | 'similar_to'>('all')
   const fileInput = useRef<HTMLInputElement>(null)
   const skillList = useRef<HTMLDivElement>(null)
+  const skipScrollSkillId = useRef<string | null>(null)
   const graphCanvas = useRef<HTMLDivElement>(null)
   const detailPanel = useRef<HTMLElement>(null)
 
@@ -230,12 +232,24 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
   )
   const relationSkillName = (id: string) => skillNames.get(id) ?? id
   useEffect(() => {
+    if (skipScrollSkillId.current === selectedSkillId) {
+      skipScrollSkillId.current = null
+      return
+    }
+    skipScrollSkillId.current = null
     const list = skillList.current
     if (!list) return
     const rows = Array.from(list.querySelectorAll<HTMLButtonElement>('.skill-row'))
     const row = rows.find((item) => item.dataset.skillId === selectedSkillId)
-    if (row && rows[0]) list.scrollTop = Math.max(0, row.offsetTop - rows[0].offsetTop)
-  }, [selectedSkillId, dataset, filteredSkills])
+    if (!row) return
+    const listRect = list.getBoundingClientRect()
+    const rowRect = row.getBoundingClientRect()
+    if (rowRect.top < listRect.top) {
+      list.scrollTop += rowRect.top - listRect.top
+    } else if (rowRect.bottom > listRect.bottom) {
+      list.scrollTop += rowRect.bottom - listRect.bottom
+    }
+  }, [selectedSkillId, dataset])
   useEffect(() => {
     const canvas = graphCanvas.current
     if (!canvas) return
@@ -334,13 +348,13 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
               <summary>{compactControls ? '管理' : '目录管理'}</summary>
               <div className="library-menu-panel">
                 <div className="library-menu-heading">
-                  <strong>目录管理</strong>
-                  <button type="button" className="library-menu-close" aria-label="关闭目录管理" title="关闭目录管理" onClick={closeLibraryMenu}><X size={16} strokeWidth={1.8} aria-hidden="true" /></button>
+                  <strong>管理技能库</strong>
+                  <button type="button" className="library-menu-close" aria-label="关闭技能库管理" title="关闭技能库管理" onClick={closeLibraryMenu}><X size={16} strokeWidth={1.8} aria-hidden="true" /></button>
                 </div>
                 {currentLibrary && (
                   <div className="library-menu-location">
                     <div className="library-menu-location-header">
-                      <span>当前目录</span>
+                      <span>存储位置</span>
                       <button type="button" className="library-menu-refresh" aria-label="刷新技能库" onClick={() => void openLocalLibrary(currentLibrary)}>
                         <RefreshCw size={14} aria-hidden="true" />刷新
                       </button>
@@ -354,7 +368,7 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
                   </button>
                   {collection === 'personal' && (
                     <button type="button" onClick={() => void createPersonalLibrary()}>
-                      <FolderOpen size={16} aria-hidden="true" />连接 DSH 个人技能库
+                      <FolderOpen size={16} aria-hidden="true" />连接我的技能库
                     </button>
                   )}
                   <details className="library-menu-disclosure">
@@ -408,6 +422,7 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
                     </details>
                   )}
                 </div>}
+                {renderLibraryManagement && <div className="library-menu-group">{renderLibraryManagement(closeLibraryMenu, workbenchContext)}</div>}
                 {currentLibrary && (
                   <div className="library-menu-group">
                     <button type="button" className="library-menu-disconnect" onClick={() => void forgetLocalLibrary()}>
@@ -415,7 +430,6 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
                     </button>
                   </div>
                 )}
-                {renderLibraryManagement && <div className="library-menu-group">{renderLibraryManagement(closeLibraryMenu, workbenchContext)}</div>}
               </div>
             </details>
             {renderOptions?.(workbenchContext)}
@@ -489,7 +503,7 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
         )}
         {localData && localData.warnings.length > 0 && (
           <details className="stale-banner">
-            <summary>{localData.warnings.length} 个技能文件无法读取</summary>
+            <summary><ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" /><span>{localData.warnings.length} 个技能文件无法读取</span></summary>
             {localData.warnings.map((warning, index) => (
               <p key={index}>{warning}</p>
             ))}
@@ -509,7 +523,7 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
           <section className="onboarding" aria-label="选择技能目录">
             <div className="onboarding-intro">
               <h1>{localLibraries.length ? '请选择技能目录' : '尚未连接技能目录'}</h1>
-              <p>从上方选择已连接的技能目录，或在“管理”中连接 DSH 个人技能库及其他目录。</p>
+              <p>从上方选择已连接的技能库，或在“管理”中连接我的技能库及其他目录。</p>
             </div>
           </section>
         )}
@@ -550,9 +564,10 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
 
             <section className="workspace" aria-label="技能探索工作区">
               <aside className="skill-panel">
-                <div className="panel-title">
+                <div className="panel-title skill-panel-title">
                   <strong>技能列表</strong>
                   <span className="count-pill">{filteredSkills.length}</span>
+                  {renderListActions?.(workbenchContext)}
                 </div>
                 <label className="search-box">
                   <Search size={17} />
@@ -596,7 +611,10 @@ export default function App({ logoUrl = '/skillnet.png', headerActions, renderAc
                         className={`skill-row ${active ? 'is-active' : ''}`}
                         key={skill.id}
                         data-skill-id={skill.id}
-                        onClick={() => selectSkill(skill.id)}
+                        onClick={() => {
+                          skipScrollSkillId.current = skill.id
+                          selectSkill(skill.id)
+                        }}
                         aria-current={active ? 'true' : undefined}
                         aria-label={`${skill.name}${status ? `，${status}` : relationDataset.kind === 'snapshot' ? `，${count} 条关系` : ''}`}
                         title={skill.name}

@@ -233,10 +233,10 @@ body[data-ds-dark-theme] .skillnet-shell {
 .skillnet-shell .dsh-embedding-feedback.is-success {
   color: var(--sn-embed-success); background: var(--sn-embed-success-soft); border: 1px solid var(--sn-embed-success-border);
 }
-.skillnet-shell .dsh-settings-grid .dsh-card > header span.dsh-settings-badge[data-tone="required"] {
+.skillnet-shell .dsh-settings-page .dsh-card > header span.dsh-settings-badge[data-tone="required"] {
   background: var(--sn-amber-bg); color: var(--sn-amber);
 }
-.skillnet-shell .dsh-settings-grid .dsh-card > header span.dsh-settings-badge[data-tone="ready"] {
+.skillnet-shell .dsh-settings-page .dsh-card > header span.dsh-settings-badge[data-tone="ready"] {
   background: var(--sn-embed-success-soft); color: var(--sn-embed-success);
 }
 .skillnet-shell .dsh-settings-preset-row {
@@ -392,28 +392,34 @@ body[data-ds-dark-theme] .skillnet-shell {
 }
 .skillnet-shell .dsh-latest-task { margin-top: 8px; }
 
-.skillnet-shell .dsh-settings-page { width: min(100%, 1040px); margin: 0 auto; padding: 26px 24px 14px; }
+.skillnet-shell .dsh-settings-page { width: min(100%, 880px); margin: 0 auto; padding: 26px 24px 14px; }
 .skillnet-shell .dsh-settings-page > header h1 { margin: 0 0 6px; }
 .skillnet-shell .dsh-settings-page > header p { margin: 0; color: var(--sn-dialog-secondary); }
-.skillnet-shell .dsh-settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
-.skillnet-shell .dsh-settings-grid .dsh-card { margin: 0; padding: 16px; background: var(--sn-dialog-surface); border-color: var(--sn-dialog-border); }
-.skillnet-shell .dsh-settings-grid .dsh-card > header { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-.skillnet-shell .dsh-settings-grid .dsh-card h2 { margin: 0; font-size: 16px; }
-.skillnet-shell .dsh-settings-grid .dsh-card > header span,
+.skillnet-shell .dsh-settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-bottom: 0; }
+.skillnet-shell .dsh-settings-page .dsh-card { margin: 0; padding: 18px 20px; background: var(--sn-dialog-surface); border-color: var(--sn-dialog-border); }
+.skillnet-shell .dsh-settings-page .dsh-card > header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.skillnet-shell .dsh-settings-page .dsh-card h2 { margin: 0; font-size: 15.5px; }
+.skillnet-shell .dsh-settings-page .dsh-card > header span,
 .skillnet-shell .dsh-settings-page .dsh-checks span { border-radius: 5px; padding: 2px 7px; background: var(--sn-dialog-muted); color: var(--sn-dialog-secondary); font-size: 12px; }
 .skillnet-shell .dsh-settings-field { display: grid; gap: 5px; margin-top: 9px; }
 .skillnet-shell .dsh-settings-field label { margin: 0; }
-.skillnet-shell .dsh-settings-field input:not([type="checkbox"]) { width: 100%; min-width: 0; min-height: 34px; padding: 5px 8px; }
+.skillnet-shell .dsh-settings-field input:not([type="checkbox"]) { width: 100%; min-width: 0; height: 36px; min-height: 36px; box-sizing: border-box; padding: 6px 10px; }
 .skillnet-shell .dsh-settings-field small { color: var(--sn-dialog-secondary); }
-.skillnet-shell .dsh-settings-grid label.dsh-clear { display: flex; align-items: center; width: fit-content; margin: 2px 0 0; cursor: pointer; }
+.skillnet-shell .dsh-settings-page label.dsh-clear { display: inline-flex; align-items: center; gap: 6px; width: fit-content; margin: 4px 0 0; font-size: 12.5px; color: var(--sn-dialog-secondary); cursor: pointer; }
+.skillnet-shell .dsh-settings-page label.dsh-clear input[type="checkbox"] { width: 14px; height: 14px; margin: 0; flex: none; }
 .skillnet-shell .dsh-settings-page .dsh-checks { flex-wrap: wrap; gap: 6px; padding: 10px 0 12px; }
 .skillnet-shell .dsh-settings-page .dsh-checks span { display: inline-flex; align-items: center; gap: 5px; }
 .skillnet-shell .dsh-checks span::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
 .skillnet-shell .dsh-checks span[data-ready="true"]::before { background: var(--sn-positive); opacity: 1; }
 .skillnet-shell .dsh-settings-footer {
-  position: sticky; bottom: 8px; z-index: 2; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
-  padding: 9px 12px; border: 1px solid var(--sn-dialog-border); border-radius: 9px; background: var(--sn-dialog-surface);
-  box-shadow: 0 4px 16px color-mix(in srgb, var(--sn-dialog-text) 12%, transparent);
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  padding: 2px 0; border: 0; border-radius: 0; background: transparent; box-shadow: none;
+}
+.skillnet-shell .dsh-settings-footer[data-dirty="true"] {
+  position: sticky; bottom: 12px; z-index: 2;
+  padding: 10px 14px; border: 1px solid var(--sn-dialog-border); border-radius: 10px;
+  background: var(--sn-dialog-surface);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--sn-dialog-text) 10%, transparent);
 }
 .skillnet-shell .dsh-settings-footer label { display: flex; align-items: center; gap: 8px; }
 .skillnet-shell .dsh-settings-status { flex: 1 1 130px; min-width: 0; overflow-wrap: anywhere; }
@@ -596,9 +602,9 @@ body[data-ds-dark-theme] .skillnet-shell .graph-hover-badge.is-similar_to {
 .skillnet-shell .dsh-settings-toolbar > .dsh-diagnostic > :is(.dsh-diagnostic-results, .dsh-diagnostic-error) {
   grid-column: 1 / -1; text-align: start; padding: 6px 10px; border-radius: 7px; background: var(--sn-dialog-muted);
 }
-.skillnet-shell .dsh-settings-grid .dsh-card > header { align-items: center; margin-bottom: 12px; }
+.skillnet-shell .dsh-settings-page .dsh-card > header { align-items: center; margin-bottom: 12px; }
 .skillnet-shell .dsh-settings-card-title { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.skillnet-shell .dsh-settings-grid .dsh-card > header span.dsh-settings-badge {
+.skillnet-shell .dsh-settings-page .dsh-card > header span.dsh-settings-badge {
   border-radius: 5px; padding: 2px 7px; background: var(--sn-dialog-muted); color: var(--sn-dialog-secondary); font-size: 12px;
 }
 .skillnet-shell .dsh-diagnostic { display: grid; gap: 6px; justify-items: end; }
@@ -755,34 +761,193 @@ body[data-ds-dark-theme] .skillnet-shell .dsh-diff-line[data-kind="remove"] { ba
 .skillnet-shell .dsh-draft-editor label { display: grid; gap: 6px; font-weight: 500; }
 .skillnet-shell .dsh-draft-editor textarea { display: block; width: 100%; box-sizing: border-box; resize: vertical; font-family: Consolas, monospace; padding: 10px 12px; }
 
+/* Global suppression of native black triangle markers on all details/summary disclosures */
+.skillnet-shell details > summary {
+  list-style: none;
+}
+.skillnet-shell details > summary::-webkit-details-marker {
+  display: none;
+}
+.skillnet-shell details > summary::marker {
+  content: "";
+}
+.skillnet-shell details > summary:has(.dsh-disclosure-chevron) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.skillnet-shell details[open] > summary .dsh-disclosure-chevron {
+  transform: rotate(90deg);
+}
+
 /* Setup wizard centered compact card */
-.skillnet-shell .dsh-setup-page { display: grid; place-items: start center; padding: 48px 20px; }
+@keyframes sn-setup-indeterminate {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(260%); }
+}
+.skillnet-shell .dsh-setup-page { display: grid; place-items: center; min-height: calc(100vh - 96px); padding: 40px 20px; box-sizing: border-box; }
 .skillnet-shell .dsh-setup-card {
-  width: min(100%, 440px); padding: 28px; margin: 0;
-  display: grid; gap: 18px;
-  border: 1px solid var(--sn-dialog-border); border-radius: 12px;
+  width: min(100%, 468px); padding: 28px 28px 24px; margin: 0;
+  display: grid; gap: 20px;
+  border: 1px solid var(--sn-dialog-border); border-radius: 16px;
   background: var(--sn-dialog-surface);
+  box-shadow: 0 6px 24px rgba(15, 38, 48, 0.05);
 }
-.skillnet-shell .dsh-setup-header { display: grid; gap: 6px; }
-.skillnet-shell .dsh-setup-header h1 { margin: 0; font-size: 22px; font-weight: 650; line-height: 1.3; }
-.skillnet-shell .dsh-setup-header p { margin: 0; font-size: 14px; color: var(--sn-dialog-secondary); }
-.skillnet-shell .dsh-setup-meta {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  padding: 10px 12px; border-radius: 8px; background: var(--sn-dialog-muted); font-size: 13px;
+body[data-ds-dark-theme] .skillnet-shell .dsh-setup-card {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
 }
-.skillnet-shell .dsh-setup-meta > span { color: var(--sn-dialog-secondary); }
-.skillnet-shell .dsh-setup-meta > strong { font-weight: 600; color: var(--sn-dialog-text); }
-.skillnet-shell .dsh-setup-field { display: grid; gap: 8px; font-size: 13px; font-weight: 500; color: var(--sn-dialog-text); }
-.skillnet-shell .dsh-setup-field .sn-select { width: 100%; }
+.skillnet-shell .dsh-setup-header { display: grid; gap: 12px; }
+.skillnet-shell .dsh-setup-title-row { display: flex; align-items: center; gap: 12px; }
+.skillnet-shell .dsh-setup-badge {
+  flex: none; width: 40px; height: 40px; border-radius: 11px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--sn-positive-bg); color: var(--sn-positive);
+}
+.skillnet-shell .dsh-setup-title-row > div { display: grid; gap: 2px; }
+.skillnet-shell .dsh-setup-header h1 { margin: 0; font-size: 19px; font-weight: 650; line-height: 1.3; color: var(--sn-dialog-text); }
+.skillnet-shell .dsh-setup-subtitle { font-size: 12.5px; color: var(--sn-dialog-secondary); }
+.skillnet-shell .dsh-setup-header p { margin: 0; font-size: 13.5px; line-height: 1.65; color: var(--sn-dialog-secondary); }
+
+.skillnet-shell .dsh-setup-missing {
+  display: flex; align-items: center; gap: 8px; padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--sn-amber) 32%, var(--sn-dialog-border));
+  border-radius: 10px; background: var(--sn-amber-bg); color: var(--sn-amber);
+  font-size: 13px; font-weight: 500;
+}
+.skillnet-shell .dsh-setup-missing > svg { flex: none; }
+
+.skillnet-shell .dsh-setup-field { display: grid; gap: 8px; }
+.skillnet-shell .dsh-setup-field-head {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+}
+.skillnet-shell .dsh-setup-field-head > span { font-size: 13px; font-weight: 550; color: var(--sn-dialog-text); }
+.skillnet-shell .dsh-setup-field-head > small { font-size: 12px; color: var(--sn-dialog-secondary); }
+.skillnet-shell .dsh-setup-mirrors {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px;
+  padding: 4px; border-radius: 10px;
+  border: 1px solid var(--sn-dialog-border); background: var(--sn-dialog-muted);
+}
+.skillnet-shell .dsh-setup-page .dsh-setup-mirrors button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; height: 36px; padding: 0 12px;
+  border: 1px solid transparent; border-radius: 7px;
+  background: transparent; color: var(--sn-dialog-secondary);
+  font-size: 13px; font-weight: 500; box-shadow: none;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+.skillnet-shell .dsh-setup-page .dsh-setup-mirrors button:hover:not(:disabled):not([aria-pressed="true"]) {
+  color: var(--sn-dialog-text);
+  background: color-mix(in srgb, var(--sn-dialog-surface) 60%, transparent);
+}
+.skillnet-shell .dsh-setup-page .dsh-setup-mirrors button[aria-pressed="true"] {
+  background: var(--sn-dialog-surface);
+  border-color: color-mix(in srgb, var(--sn-positive) 28%, var(--sn-dialog-border));
+  color: var(--sn-dialog-text); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 38, 48, 0.06);
+}
+.skillnet-shell .dsh-setup-mirrors button em {
+  font-style: normal; font-size: 11px; font-weight: 600; line-height: 1.3;
+  padding: 1px 6px; border-radius: 99px;
+  background: var(--sn-positive-bg); color: var(--sn-positive);
+}
+
 .skillnet-shell .dsh-setup-actions { display: flex; align-items: center; gap: 10px; }
-.skillnet-shell .dsh-setup-actions .primary-button { width: 100%; justify-content: center; }
-.skillnet-shell .dsh-setup-error { margin: 0; font-size: 13px; color: var(--sn-danger); }
-.skillnet-shell .dsh-setup-disclosure {
-  padding-top: 12px; border-top: 1px solid var(--sn-dialog-border); font-size: 13px; color: var(--sn-dialog-secondary);
+.skillnet-shell .dsh-setup-actions .primary-button {
+  width: 100%; min-height: 40px; height: 40px; justify-content: center;
+  border-radius: 9px; font-size: 14px; font-weight: 600;
 }
-.skillnet-shell .dsh-setup-disclosure summary { cursor: pointer; font-weight: 500; color: var(--sn-dialog-secondary); }
-.skillnet-shell .dsh-setup-disclosure p { margin: 8px 0 0; line-height: 1.6; }
-.skillnet-shell .dsh-setup-page pre { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 220px; overflow: auto; font-size: 12px; }
+
+.skillnet-shell .dsh-setup-progress {
+  display: grid; gap: 10px; padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--sn-positive) 24%, var(--sn-dialog-border));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sn-positive-bg) 42%, var(--sn-dialog-surface));
+}
+body[data-ds-dark-theme] .skillnet-shell .dsh-setup-progress {
+  background: color-mix(in srgb, var(--sn-positive-bg) 72%, var(--sn-dialog-surface));
+}
+.skillnet-shell .dsh-setup-progress-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.skillnet-shell .dsh-setup-progress-title {
+  display: inline-flex; align-items: center; gap: 8px; min-width: 0;
+}
+.skillnet-shell .dsh-setup-progress-title .dsh-progress-icon { flex: none; color: var(--sn-positive); }
+.skillnet-shell .dsh-setup-progress-title strong { font-size: 13.5px; font-weight: 600; color: var(--sn-dialog-text); }
+.skillnet-shell .dsh-setup-page button.dsh-setup-cancel {
+  flex: none; min-height: 28px; height: 28px; padding: 0 10px;
+  border: 1px solid var(--sn-dialog-border); border-radius: 7px;
+  background: var(--sn-dialog-surface); color: var(--sn-dialog-secondary);
+  font-size: 12px; font-weight: 500; box-shadow: none;
+}
+.skillnet-shell .dsh-setup-page button.dsh-setup-cancel:hover:not(:disabled) {
+  border-color: var(--sn-danger-border); background: var(--sn-danger-bg); color: var(--sn-danger);
+}
+.skillnet-shell .dsh-setup-progress-track {
+  position: relative; height: 5px; border-radius: 99px; overflow: hidden;
+  background: color-mix(in srgb, var(--sn-positive) 16%, var(--sn-dialog-muted));
+}
+.skillnet-shell .dsh-setup-progress-track > span {
+  display: block; width: 40%; height: 100%; border-radius: 99px;
+  background: var(--sn-primary);
+  animation: sn-setup-indeterminate 1.45s ease-in-out infinite;
+}
+.skillnet-shell .dsh-setup-progress-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  font-size: 12px; color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-setup-progress-log {
+  flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.skillnet-shell .dsh-setup-progress-mirror { flex: none; opacity: 0.85; }
+
+.skillnet-shell .dsh-setup-error {
+  display: flex; align-items: flex-start; gap: 9px; padding: 11px 13px;
+  border: 1px solid var(--sn-danger-border); border-radius: 10px;
+  background: var(--sn-danger-bg); color: var(--sn-danger);
+}
+.skillnet-shell .dsh-setup-error > svg { flex: none; margin-top: 2px; }
+.skillnet-shell .dsh-setup-error > div { display: grid; gap: 4px; min-width: 0; }
+.skillnet-shell .dsh-setup-error p { margin: 0; font-size: 13px; line-height: 1.5; color: var(--sn-danger); }
+.skillnet-shell .dsh-setup-error small { font-size: 12px; line-height: 1.5; color: var(--sn-dialog-secondary); }
+
+.skillnet-shell .dsh-setup-disclosures {
+  display: grid; gap: 6px; padding-top: 14px;
+  border-top: 1px solid var(--sn-dialog-border);
+}
+.skillnet-shell .dsh-setup-disclosure {
+  padding: 0; border: 0; border-radius: 8px;
+  font-size: 13px; color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-setup-disclosure > summary {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px; margin: 0 -8px;
+  border-radius: 8px; cursor: pointer; font-size: 12.5px; font-weight: 500;
+  color: var(--sn-dialog-secondary); user-select: none;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.skillnet-shell .dsh-setup-disclosure > summary:hover {
+  background: var(--sn-dialog-muted); color: var(--sn-dialog-text);
+}
+.skillnet-shell .dsh-setup-disclosure > summary > small {
+  margin-inline-start: auto; font-size: 11.5px; opacity: 0.78; font-variant-numeric: tabular-nums;
+}
+.skillnet-shell .dsh-setup-disclosure p {
+  margin: 6px 0 2px; padding-inline-start: 20px; font-size: 12.5px; line-height: 1.6;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-setup-disclosure code {
+  padding: 1px 5px; border-radius: 4px; background: var(--sn-dialog-muted);
+  color: var(--sn-dialog-text); font-size: 12px;
+}
+.skillnet-shell .dsh-setup-page pre {
+  margin: 8px 0 4px; padding: 10px 12px; border: 1px solid var(--sn-dialog-border); border-radius: 8px;
+  background: var(--sn-dialog-muted); color: var(--sn-dialog-secondary);
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 200px; overflow: auto;
+  font-size: 11.5px; line-height: 1.55;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skillnet-shell .dsh-setup-progress-track > span { animation: none; width: 55%; }
+}
 
 /* Library menu current directory card polish */
 .skillnet-shell .library-menu-panel .library-menu-location {
@@ -1579,4 +1744,969 @@ body[data-ds-dark-theme] .skillnet-shell .relation-inspector .relation-badge.sim
 .skillnet-shell .relation-inspector .evidence-link:hover {
   background: var(--sn-positive-bg);
   border-color: var(--sn-positive);
+}
+
+/* Routing toggle + hover/focus info tooltip in workbench top bar (matched to Usage / Model actions) */
+.skillnet-shell .dsh-routing-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  height: 34px;
+}
+.skillnet-shell .dsh-routing-control button.dsh-routing-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 8px 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sn-dialog-secondary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.skillnet-shell .dsh-routing-control button.dsh-routing-switch > svg {
+  flex: none;
+}
+.skillnet-shell .dsh-routing-control button.dsh-routing-switch:hover:not(:disabled) {
+  background: var(--sn-dialog-surface);
+  border-color: var(--sn-dialog-border);
+  color: var(--sn-dialog-text);
+}
+.skillnet-shell .dsh-routing-control button.dsh-routing-switch:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.skillnet-shell .dsh-routing-track {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: 2px;
+  width: 28px;
+  height: 16px;
+  padding: 2px;
+  box-sizing: border-box;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--sn-dialog-secondary) 28%, var(--sn-dialog-muted));
+  transition: background-color 160ms ease;
+}
+.skillnet-shell .dsh-routing-control[data-enabled="true"] .dsh-routing-track {
+  background: var(--sn-primary);
+}
+.skillnet-shell .dsh-routing-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 38, 48, 0.22);
+  transform: translateX(0);
+  transition: transform 160ms ease;
+}
+.skillnet-shell .dsh-routing-control[data-enabled="true"] .dsh-routing-thumb {
+  transform: translateX(12px);
+}
+body[data-ds-dark-theme] .skillnet-shell .dsh-routing-thumb {
+  background: #edf4f2;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+.skillnet-shell .dsh-routing-info-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.skillnet-shell .dsh-routing-control button.dsh-routing-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--sn-dialog-secondary);
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 130ms ease, color 130ms ease;
+}
+.skillnet-shell .dsh-routing-control button.dsh-routing-info:hover,
+.skillnet-shell .dsh-routing-control button.dsh-routing-info:focus-visible {
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+}
+.skillnet-shell .dsh-routing-tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 60;
+  width: 276px;
+  max-width: min(276px, calc(100vw - 32px));
+  padding: 11px 13px;
+  display: grid;
+  gap: 5px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 10px;
+  background: var(--sn-dialog-surface);
+  color: var(--sn-dialog-text);
+  box-shadow: 0 10px 26px rgba(15, 38, 48, 0.14);
+  font-size: 12.5px;
+  line-height: 1.55;
+  text-align: start;
+  white-space: normal;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateY(-4px);
+  transition: opacity 140ms ease, transform 140ms ease, visibility 140ms ease;
+}
+body[data-ds-dark-theme] .skillnet-shell .dsh-routing-tooltip {
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+.skillnet-shell .dsh-routing-tooltip strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sn-dialog-text);
+}
+.skillnet-shell .dsh-routing-tooltip span {
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-routing-info-wrap:hover .dsh-routing-tooltip,
+.skillnet-shell .dsh-routing-info-wrap:focus-within .dsh-routing-tooltip {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+/* Discover manual refresh button */
+.skillnet-shell .dsh-discover-page .dsh-catalog-heading button:not(.primary-button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 7px;
+  background: var(--sn-dialog-surface);
+  color: var(--sn-dialog-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: none;
+}
+.skillnet-shell .dsh-discover-page .dsh-catalog-heading button:not(.primary-button):hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--sn-positive) 40%, var(--sn-dialog-border));
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+}
+
+/* Live graph build progress bar in graph panel */
+.skillnet-shell .dsh-build-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--sn-positive) 18%, var(--sn-dialog-border));
+  background: color-mix(in srgb, var(--sn-positive-bg) 52%, var(--sn-dialog-surface));
+}
+body[data-ds-dark-theme] .skillnet-shell .dsh-build-strip {
+  background: color-mix(in srgb, var(--sn-positive-bg) 75%, var(--sn-dialog-surface));
+}
+.skillnet-shell .dsh-build-strip button.dsh-build-strip-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 9px;
+  min-height: 28px;
+  height: auto;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sn-dialog-text);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  box-shadow: none;
+  cursor: pointer;
+}
+.skillnet-shell .dsh-build-strip button.dsh-build-strip-main:hover {
+  background: color-mix(in srgb, var(--sn-positive-bg) 65%, transparent);
+}
+.skillnet-shell .dsh-build-strip-main .dsh-progress-icon {
+  flex: none;
+  color: var(--sn-positive);
+}
+.skillnet-shell .dsh-build-strip-stage {
+  font-weight: 600;
+  color: var(--sn-dialog-text);
+  white-space: nowrap;
+}
+.skillnet-shell .dsh-build-strip-count,
+.skillnet-shell .dsh-build-strip-pct,
+.skillnet-shell .dsh-build-strip-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.skillnet-shell .dsh-build-strip-count {
+  color: var(--sn-positive);
+  font-weight: 600;
+}
+.skillnet-shell .dsh-build-strip-skill {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--sn-dialog-surface);
+  border: 1px solid var(--sn-dialog-border);
+  color: var(--sn-dialog-secondary);
+  font-size: 11.5px;
+}
+.skillnet-shell .dsh-build-strip-track {
+  flex: 1 1 88px;
+  min-width: 64px;
+  max-width: 180px;
+  height: 6px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--sn-positive) 15%, var(--sn-dialog-muted));
+  overflow: hidden;
+}
+.skillnet-shell .dsh-build-strip-track > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--sn-primary);
+  transition: width 260ms ease;
+}
+.skillnet-shell .dsh-build-strip-pct {
+  font-weight: 600;
+  color: var(--sn-dialog-text);
+}
+.skillnet-shell .dsh-build-strip-chip {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--sn-dialog-surface);
+  border: 1px solid var(--sn-dialog-border);
+  color: var(--sn-dialog-secondary);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.skillnet-shell .dsh-build-strip-warn {
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--sn-amber-bg);
+  color: var(--sn-amber);
+  font-size: 11.5px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.skillnet-shell .dsh-build-strip-time {
+  color: var(--sn-dialog-secondary);
+  font-size: 12px;
+}
+.skillnet-shell .dsh-build-strip-detail {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  color: var(--sn-positive);
+  font-weight: 550;
+  white-space: nowrap;
+}
+.skillnet-shell .dsh-build-strip button.dsh-build-strip-cancel {
+  flex: none;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 6px;
+  background: var(--sn-dialog-surface);
+  color: var(--sn-dialog-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: none;
+}
+.skillnet-shell .dsh-build-strip button.dsh-build-strip-cancel:hover:not(:disabled) {
+  border-color: var(--sn-danger-border);
+  background: var(--sn-danger-bg);
+  color: var(--sn-danger);
+}
+.skillnet-shell .compact-workbench .graph-panel-actions button.dsh-graph-action[data-running="true"] {
+  background: var(--sn-positive-bg);
+  border-color: color-mix(in srgb, var(--sn-positive) 36%, var(--sn-dialog-border));
+  color: var(--sn-positive);
+}
+.skillnet-shell .compact-workbench .graph-panel-actions button.dsh-graph-action[data-running="true"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--sn-positive-bg) 82%, var(--sn-positive) 18%);
+  border-color: var(--sn-positive);
+}
+
+/* Live graph build monitor dialog */
+.skillnet-shell .dsh-use-dialog.dsh-build-dialog {
+  width: min(540px, calc(100vw - 32px));
+  max-height: min(86vh, 660px);
+  overflow: auto;
+  padding: 22px 24px 20px;
+}
+.skillnet-shell .dsh-use-dialog.dsh-build-dialog[open] {
+  display: grid;
+  gap: 16px;
+}
+.skillnet-shell .dsh-build-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+@media (max-width: 480px) {
+  .skillnet-shell .dsh-build-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.skillnet-shell .dsh-build-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--sn-dialog-border);
+  background: var(--sn-dialog-muted);
+  color: var(--sn-dialog-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.skillnet-shell .dsh-build-step-dot {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--sn-dialog-surface);
+  border: 1px solid var(--sn-dialog-border);
+  color: var(--sn-dialog-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.skillnet-shell .dsh-build-step[data-state="current"] {
+  border-color: color-mix(in srgb, var(--sn-positive) 42%, var(--sn-dialog-border));
+  background: var(--sn-positive-bg);
+  color: var(--sn-dialog-text);
+  font-weight: 600;
+}
+.skillnet-shell .dsh-build-step[data-state="current"] .dsh-build-step-dot {
+  border-color: var(--sn-primary);
+  background: var(--sn-primary);
+  color: var(--sn-primary-text);
+}
+.skillnet-shell .dsh-build-step[data-state="done"] {
+  background: var(--sn-dialog-surface);
+  color: var(--sn-positive);
+}
+.skillnet-shell .dsh-build-step[data-state="done"] .dsh-build-step-dot {
+  border-color: var(--sn-positive);
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+}
+.skillnet-shell .dsh-build-meter {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 10px;
+  background: var(--sn-dialog-muted);
+}
+.skillnet-shell .dsh-build-meter-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+.skillnet-shell .dsh-build-meter-head strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sn-dialog-text);
+}
+.skillnet-shell .dsh-build-meter-head span {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--sn-positive);
+  font-variant-numeric: tabular-nums;
+}
+.skillnet-shell .dsh-build-meter-track {
+  height: 8px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--sn-dialog-border) 75%, transparent);
+  overflow: hidden;
+}
+.skillnet-shell .dsh-build-meter-track > div {
+  height: 100%;
+  border-radius: 99px;
+  background: var(--sn-primary);
+  transition: width 260ms ease;
+}
+.skillnet-shell .dsh-build-meter-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--sn-dialog-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.skillnet-shell .dsh-build-meter-meta code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--sn-dialog-surface);
+  color: var(--sn-dialog-text);
+  font-size: 11.5px;
+}
+.skillnet-shell .dsh-build-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 520px) {
+  .skillnet-shell .dsh-build-metrics { grid-template-columns: 1fr; }
+}
+.skillnet-shell .dsh-build-metric {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 11px 12px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 10px;
+  background: var(--sn-dialog-surface);
+}
+.skillnet-shell .dsh-build-metric-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-build-metric strong {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--sn-dialog-text);
+  font-variant-numeric: tabular-nums;
+}
+.skillnet-shell .dsh-build-metric small {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--sn-dialog-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.skillnet-shell .dsh-build-notice {
+  margin: 0;
+  padding: 10px 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 9px;
+  background: var(--sn-dialog-muted);
+  color: var(--sn-dialog-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.skillnet-shell .dsh-build-notice.is-warn {
+  border-color: color-mix(in srgb, var(--sn-amber) 30%, var(--sn-dialog-border));
+  background: var(--sn-amber-bg);
+  color: var(--sn-amber);
+}
+.skillnet-shell .dsh-build-notice > svg { flex: none; margin-top: 2px; }
+.skillnet-shell .dsh-build-cache-hint {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-build-cache-hint > svg { flex: none; color: var(--sn-positive); }
+.skillnet-shell .dsh-build-dialog > footer.dsh-row {
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+/* Interrupted / failed graph build cache summary & rich history rows */
+.skillnet-shell .dsh-analyze-interrupted {
+  display: grid;
+  gap: 10px;
+  padding: 13px 14px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 9px;
+  background: var(--sn-dialog-muted);
+}
+.skillnet-shell .dsh-analyze-interrupted-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.skillnet-shell .dsh-analyze-interrupted-head strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--sn-dialog-text);
+}
+.skillnet-shell .dsh-analyze-duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--sn-dialog-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.skillnet-shell .dsh-analyze-cache-note {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-analyze-resume-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.skillnet-shell .dsh-use-dialog .dsh-analyze-resume-row button.primary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  height: 32px;
+  padding: 0 13px;
+  font-size: 12.5px;
+  font-weight: 550;
+}
+.skillnet-shell .dsh-use-dialog .dsh-tasks .dsh-graph-history li button.dsh-history-row {
+  display: grid;
+  gap: 4px;
+  align-items: start;
+  justify-content: stretch;
+  text-align: start;
+  padding: 9px 12px;
+}
+.skillnet-shell .dsh-history-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.skillnet-shell .dsh-task-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 99px;
+  font-size: 11.5px;
+  font-weight: 550;
+  background: var(--sn-dialog-muted);
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-task-state[data-state="completed"] {
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+}
+.skillnet-shell .dsh-task-state[data-state="failed"] {
+  background: var(--sn-danger-bg);
+  color: var(--sn-danger);
+}
+.skillnet-shell .dsh-task-state[data-state="killed"] {
+  background: var(--sn-amber-bg);
+  color: var(--sn-amber);
+}
+.skillnet-shell .dsh-history-duration {
+  margin-inline-start: auto;
+  font-size: 12px;
+  color: var(--sn-dialog-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.skillnet-shell .dsh-history-meta {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--sn-dialog-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Settings progressive disclosure: aligned full-width primary card + collapsible advanced section */
+.skillnet-shell .dsh-settings-page > header.dsh-settings-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 16px;
+}
+.skillnet-shell .dsh-settings-page > header.dsh-settings-head > .dsh-diagnostic {
+  display: contents;
+}
+.skillnet-shell .dsh-settings-page > header.dsh-settings-head > .dsh-diagnostic > .dsh-diagnostic-action {
+  justify-self: end;
+  align-self: center;
+}
+.skillnet-shell .dsh-settings-page > header.dsh-settings-head > .dsh-diagnostic > :is(.dsh-diagnostic-results, .dsh-diagnostic-error) {
+  grid-column: 1 / -1;
+  text-align: start;
+  padding: 7px 11px;
+  border-radius: 8px;
+  background: var(--sn-dialog-muted);
+}
+.skillnet-shell .dsh-settings-primary {
+  display: grid;
+  width: 100%;
+}
+.skillnet-shell .dsh-settings-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 12px 16px;
+}
+.skillnet-shell .dsh-settings-fields-grid .dsh-settings-field {
+  margin-top: 0;
+  align-content: start;
+}
+.skillnet-shell .dsh-settings-fields-grid .dsh-settings-field.is-full {
+  grid-column: 1 / -1;
+}
+.skillnet-shell .dsh-settings-page .dsh-card > header .dsh-settings-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  flex: none;
+  border-radius: 7px;
+  background: var(--sn-dialog-muted);
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-settings-page .dsh-card > header .dsh-settings-card-icon[data-primary="true"] {
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+}
+.skillnet-shell .dsh-settings-protocol-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.skillnet-shell .dsh-settings-grid .dsh-card.is-wide {
+  grid-column: 1 / -1;
+}
+.skillnet-shell .dsh-settings-grid .dsh-card.is-wide .dsh-settings-fields-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 720px) {
+  .skillnet-shell .dsh-settings-fields-grid,
+  .skillnet-shell .dsh-settings-grid .dsh-card.is-wide .dsh-settings-fields-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.skillnet-shell .dsh-settings-advanced {
+  margin-top: 14px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 12px;
+  background: var(--sn-dialog-surface);
+  overflow: hidden;
+}
+.skillnet-shell .dsh-settings-page .dsh-settings-footer {
+  margin-top: 16px;
+}
+.skillnet-shell .dsh-settings-advanced > summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 13px 16px;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 130ms ease;
+}
+.skillnet-shell .dsh-settings-advanced > summary:hover {
+  background: var(--sn-dialog-muted);
+}
+.skillnet-shell .dsh-settings-advanced-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--sn-dialog-text);
+}
+.skillnet-shell .dsh-settings-advanced-note {
+  font-size: 12.5px;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-settings-advanced-tag {
+  margin-inline-start: auto;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+  font-size: 11.5px;
+  font-weight: 550;
+}
+.skillnet-shell .dsh-settings-advanced-body {
+  display: grid;
+  gap: 16px;
+  padding: 16px;
+  border-top: 1px solid var(--sn-dialog-border);
+  background: color-mix(in srgb, var(--sn-dialog-muted) 45%, var(--sn-dialog-surface));
+}
+.skillnet-shell .dsh-settings-protocol {
+  display: flex;
+  align-items: center;
+  padding-top: 4px;
+}
+.skillnet-shell .dsh-settings-protocol > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-settings-protocol button.sn-select {
+  width: auto;
+  min-width: 150px;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+  border-radius: 8px;
+  background: var(--sn-dialog-surface);
+}
+
+/* Discover progressive disclosure: secondary filter toggle & drawer */
+.skillnet-shell .dsh-discover-page button.dsh-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 7px;
+  background: var(--sn-dialog-surface);
+  color: var(--sn-dialog-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: none;
+}
+.skillnet-shell .dsh-discover-page button.dsh-filter-toggle:hover,
+.skillnet-shell .dsh-discover-page button.dsh-filter-toggle[aria-expanded="true"] {
+  border-color: color-mix(in srgb, var(--sn-positive) 40%, var(--sn-dialog-border));
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+}
+.skillnet-shell .dsh-filter-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--sn-primary);
+  color: var(--sn-primary-text);
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.skillnet-shell .dsh-discover-page .dsh-filters-advanced {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  gap: 10px 18px;
+  padding: 8px 14px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 10px;
+  background: var(--sn-dialog-muted);
+}
+
+/* Build history stable in-place accordion timeline */
+.skillnet-shell .dsh-history-empty {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-build-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.skillnet-shell .dsh-build-timeline-item {
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 10px;
+  background: var(--sn-dialog-surface);
+  overflow: hidden;
+  transition: border-color 140ms ease;
+}
+.skillnet-shell .dsh-build-timeline-item[data-open="true"] {
+  border-color: color-mix(in srgb, var(--sn-positive) 30%, var(--sn-dialog-border));
+}
+.skillnet-shell .dsh-use-dialog button.dsh-build-timeline-head {
+  width: 100%;
+  min-height: 0;
+  height: auto;
+  padding: 11px 14px;
+  display: grid;
+  gap: 4px;
+  align-items: start;
+  justify-content: stretch;
+  text-align: start;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+}
+.skillnet-shell .dsh-use-dialog button.dsh-build-timeline-head:hover {
+  background: var(--sn-dialog-muted);
+}
+.skillnet-shell .dsh-build-timeline-item[data-open="true"] .dsh-build-timeline-head .dsh-disclosure-chevron {
+  transform: rotate(90deg);
+}
+.skillnet-shell .dsh-history-latest {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--sn-dialog-muted);
+  color: var(--sn-dialog-secondary);
+  font-size: 11px;
+  font-weight: 550;
+}
+.skillnet-shell .dsh-history-duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.skillnet-shell .dsh-build-timeline-head .dsh-history-meta {
+  padding-inline-start: 22px;
+}
+.skillnet-shell .dsh-build-timeline-body {
+  padding: 14px;
+  border-top: 1px solid var(--sn-dialog-border);
+  background: color-mix(in srgb, var(--sn-dialog-muted) 38%, var(--sn-dialog-surface));
+}
+.skillnet-shell .dsh-analyze-detail {
+  display: grid;
+  gap: 12px;
+}
+.skillnet-shell .dsh-analyze-cancel-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-analyze-cache-tag {
+  font-size: 11.5px;
+  color: var(--sn-positive);
+  font-weight: 500;
+}
+.skillnet-shell .dsh-analyze-pending {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--sn-dialog-border);
+  background: var(--sn-dialog-surface);
+  font-size: 12.5px;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-build-timeline-body .dsh-analyze-timing-body {
+  border-top: 0;
+  border-radius: 8px;
+  border: 1px solid var(--sn-dialog-border);
+  background: var(--sn-dialog-surface);
+}
+.skillnet-shell .dsh-history-loading {
+  margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--sn-dialog-secondary);
+}
+
+/* Skill list panel header with inline Batch Evaluate action */
+.skillnet-shell .skill-panel .panel-title.skill-panel-title {
+  justify-content: flex-start;
+  gap: 6px;
+}
+.skillnet-shell .skill-panel .panel-title.skill-panel-title > .count-pill {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  height: auto;
+  margin-top: 1px;
+  color: var(--sn-dialog-secondary);
+  font-size: 15.5px;
+  font-weight: 550;
+  line-height: 1;
+  opacity: 0.82;
+}
+.skillnet-shell .skill-panel button.dsh-list-batch-action {
+  margin-inline-start: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sn-dialog-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+.skillnet-shell .skill-panel button.dsh-list-batch-action:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--sn-positive) 35%, var(--sn-dialog-border));
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+}
+.skillnet-shell .skill-panel button.dsh-list-batch-action:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skillnet-shell .dsh-routing-track,
+  .skillnet-shell .dsh-routing-thumb,
+  .skillnet-shell .dsh-routing-tooltip,
+  .skillnet-shell .dsh-build-strip-track > span,
+  .skillnet-shell .dsh-build-meter-track > div {
+    transition: none;
+  }
 }

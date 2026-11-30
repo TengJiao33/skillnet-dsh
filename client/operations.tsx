@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { AlertCircle, ArrowUpRight, Check, ChevronRight, Copy, Loader2 } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, Check, ChevronRight, Clock, Copy, Loader2, Play } from 'lucide-react'
 import { api } from './api'
 import { Select } from './Select'
 import { InjectionDetails } from './InjectionDetails'
 import type { FindingLocation } from './InjectionDetails'
 import { useFeatures } from './features'
 import { EvaluationLevel } from './WorkbenchPolish'
+import { formatBuildDuration, resolveTaskDurationSeconds, summarizeBuildTask } from './BuildProgress'
 
 const names: Record<string, string> = { analyze: '建图', route: '技能匹配', create: '创建技能', evaluate: '评估', 'evaluate-batch': '批量评估' }
 const states: Record<string, string> = { running: '进行中', stopping: '取消中', completed: '已完成', failed: '失败', killed: '已取消' }
@@ -46,13 +47,15 @@ export function ModelChoice({ value, onChange, onLoad, showRefresh = true }: { v
   </Select></label>{showRefresh && <button type="button" onClick={() => void load()}>刷新对话</button>}{error && <span role="alert">{error}</span>}</div>
 }
 
-export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skillId, enabled = true, compact = false, showHistory = false, onUse, onComplete, onRunningChange, onSettled, onPick, onLocate, onViewGraph, onRetryProfiles, onRetryRelations, onRetryBatch, onConfigureEmbedding, retryDisabled }: { revision: number, latestTaskId?: string, sourcePath?: string, onlyAction?: string, skillId?: string, enabled?: boolean, compact?: boolean, showHistory?: boolean, onUse?: (task: any) => void, onComplete?: (task: any) => void, onRunningChange?: (running: boolean) => void, onSettled?: (task: any, wasRunning: boolean) => void, onPick?: (id: string) => void, onLocate?: (ids: string[]) => void, onViewGraph?: () => void, onRetryProfiles?: () => void, onRetryRelations?: (id: string) => void, onRetryBatch?: (id: string) => void, onConfigureEmbedding?: () => void, retryDisabled?: boolean }) {
+export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skillId, enabled = true, compact = false, showHistory = false, onUse, onComplete, onRunningChange, onActiveTaskChange, onSettled, onPick, onLocate, onViewGraph, onRetryProfiles, onRetryRelations, onRetryBatch, onConfigureEmbedding, retryDisabled }: { revision: number, latestTaskId?: string, sourcePath?: string, onlyAction?: string, skillId?: string, enabled?: boolean, compact?: boolean, showHistory?: boolean, onUse?: (task: any) => void, onComplete?: (task: any) => void, onRunningChange?: (running: boolean) => void, onActiveTaskChange?: (task: any | null) => void, onSettled?: (task: any, wasRunning: boolean) => void, onPick?: (id: string) => void, onLocate?: (ids: string[]) => void, onViewGraph?: () => void, onRetryProfiles?: () => void, onRetryRelations?: (id: string) => void, onRetryBatch?: (id: string) => void, onConfigureEmbedding?: () => void, retryDisabled?: boolean }) {
   const { remoteEvaluateAndCreateExtras } = useFeatures()
   const [tasks, setTasks] = useState<any[] | null>(null)
   const [history, setHistory] = useState<any[]>([])
   const [latestDetail, setLatestDetail] = useState<any>(null)
-  const [selectedDetail, setSelectedDetail] = useState<any>(null)
-  const detail = selectedDetail || latestDetail
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [historyDetails, setHistoryDetails] = useState<Record<string, any>>({})
+  const [loadingId, setLoadingId] = useState<string | null>(null)
+  const detail = latestDetail
   const [evaluation, setEvaluation] = useState<any>(null)
   const [error, setError] = useState('')
   const [previewing, setPreviewing] = useState('')
@@ -68,9 +71,18 @@ export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skill
   const pending = useRef(new Set<string>())
   const complete = useRef(onComplete); complete.current = onComplete
   const runningChange = useRef(onRunningChange); runningChange.current = onRunningChange
+  const activeTaskChange = useRef(onActiveTaskChange); activeTaskChange.current = onActiveTaskChange
   const persistentEvaluation = compact && onlyAction === 'evaluate' && Boolean(sourcePath && skillId)
   useEffect(() => () => { copySequence.current++; clearTimeout(copyTimer.current) }, [])
-  useEffect(() => { if (tasks) runningChange.current?.(tasks.length > 0) }, [tasks])
+  useEffect(() => {
+    if (!tasks) return
+    runningChange.current?.(tasks.length > 0)
+    activeTaskChange.current?.(tasks[0] ?? null)
+  }, [tasks])
+  useEffect(() => {
+    if (!showHistory || !history.length) return
+    setExpandedId(current => (current && history.some(item => item.id === current)) ? current : history[0].id)
+  }, [showHistory, history])
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
@@ -102,6 +114,7 @@ export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skill
             const resultDetail = await api('task', { id: task.id }, controller.signal)
             if (controller.signal.aborted) return
             if (seen.current.has(task.id)) continue
+            if (showHistory) setHistoryDetails(prev => ({ ...prev, [task.id]: resultDetail }))
             if (persistentEvaluation && resultDetail.status === 'completed') setLatestDetail(null)
             else if (task.id === latest || !latest) setLatestDetail(resultDetail)
             seen.current.add(task.id)
@@ -128,13 +141,13 @@ export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skill
   }, [revision, latestTaskId, sourcePath, onlyAction, skillId, enabled, persistentEvaluation, showHistory])
   useEffect(() => { setEvaluation(null) }, [sourcePath, onlyAction, skillId])
   useEffect(() => { setLatestDetail(null); setError('') }, [latestTaskId, sourcePath, onlyAction, skillId])
-  useEffect(() => { setSelectedDetail(null); readSequence.current++ }, [sourcePath, onlyAction, skillId])
-  async function open(id: string, fromHistory = false) {
+  useEffect(() => { setExpandedId(null); setHistoryDetails({}); setLoadingId(null); readSequence.current++ }, [sourcePath, onlyAction, skillId])
+  async function open(id: string) {
     const sequence = ++readSequence.current
     try {
       const task = await api('task', { id })
       if (sequence !== readSequence.current) return
-      if (!isRunning(task) && !fromHistory) {
+      if (!isRunning(task)) {
         setTasks(values => values?.filter(value => value.id !== id) ?? [])
         const first = !seen.current.has(id)
         seen.current.add(id)
@@ -144,13 +157,29 @@ export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skill
           if (task.status === 'completed') complete.current?.(task)
         }
       }
+      if (showHistory) setHistoryDetails(prev => ({ ...prev, [id]: task }))
       if (persistentEvaluation && task.status === 'completed') {
         setEvaluation(await api('evaluation', { sourcePath, skillId }))
         setLatestDetail(null)
       }
-      else if (fromHistory) setSelectedDetail(task)
       else setLatestDetail(task)
     } catch (e: any) { setError(e.message) }
+  }
+  async function toggleHistoryItem(id: string) {
+    if (expandedId === id) { setExpandedId(null); return }
+    setExpandedId(id)
+    if (historyDetails[id] || latestDetail?.id === id) return
+    const sequence = ++readSequence.current
+    setLoadingId(id)
+    try {
+      const task = await api('task', { id })
+      if (sequence !== readSequence.current) return
+      setHistoryDetails(prev => ({ ...prev, [id]: task }))
+    } catch (e: any) {
+      if (sequence === readSequence.current) setError(e.message)
+    } finally {
+      if (sequence === readSequence.current) setLoadingId(null)
+    }
   }
   async function cancel(id: string) {
     if (cancelling.includes(id)) return
@@ -180,12 +209,72 @@ export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skill
       if (sequence === copySequence.current) setCopied('failed:' + task.id)
     }
   }
+  const renderAnalyzeDetail = (record: any, isLatest: boolean) => {
+    const pd = record.progressDetail
+    const savedProfiles = pd ? Math.max(pd.profilesDone || 0, (pd.profilesCached || 0) + (pd.profilesGenerated || 0)) : 0
+    const savedRelations = pd ? Math.max(pd.relationsDone || 0, (pd.relationsCached || 0) + (pd.relationsJudged || 0)) : 0
+    const hasSavedProgress = savedProfiles > 0 || savedRelations > 0
+    return <div className="dsh-analyze-detail">
+      {record.error && (record.status === 'failed' ? <div className="dsh-graph-error">
+        <div className="dsh-row"><AlertCircle size={16} aria-hidden="true" /><strong>失败原因</strong>
+          <button type="button" data-copied={copied === record.id} onClick={() => void copyError(record)}>
+            {copied === record.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+            <span aria-live="polite">{copied === record.id ? '已复制' : copied === 'failed:' + record.id ? '复制失败，重试' : '复制'}</span>
+          </button>
+          {onConfigureEmbedding && /向量|embedding|\b40[13]\b|认证|API 密钥|API key|连接/i.test(record.error) &&
+            <button type="button" onClick={onConfigureEmbedding}>检查向量模型配置</button>}
+        </div>
+        <pre role="alert">{record.error}</pre>
+      </div> : <p className="dsh-analyze-cancel-note" role="status">{record.error}</p>)}
+      {record.resultError && <p role="alert">{record.resultError}</p>}
+      {(record.status === 'killed' || record.status === 'failed') && hasSavedProgress && <div className="dsh-analyze-interrupted">
+        <div className="dsh-analyze-interrupted-head">
+          <strong>已保存的进度</strong>
+          <span className="dsh-analyze-cache-tag">下次建图自动复用</span>
+        </div>
+        <dl className="dsh-timing-metrics">
+          {(pd.totalSkills || 0) > 0 && savedProfiles > 0 && <div><dt>技能理解</dt><dd>{savedProfiles} / {pd.totalSkills} 个</dd></div>}
+          {(pd.relationsTotal || 0) > 0 && savedRelations > 0 && <div><dt>关系复核</dt><dd>{savedRelations} / {pd.relationsTotal} 对</dd></div>}
+        </dl>
+      </div>}
+      {(record.status === 'killed' || record.status === 'failed') && isLatest && onRetryProfiles && <div className="dsh-analyze-resume-row">
+        <button type="button" className="primary-button" disabled={retryDisabled} onClick={onRetryProfiles}>
+          <Play size={13} strokeWidth={2} aria-hidden="true" />{hasSavedProgress ? '从已保存进度继续' : '重新建图'}
+        </button>
+      </div>}
+      {record.result && <div className="dsh-analyze-body">
+        <div className="dsh-analyze-actions">
+          <p className="dsh-analyze-lead">图谱已发布（{record.result.skill_count} 个技能）</p>
+          <div className="dsh-analyze-stats">
+            <span>可组合 {record.result.relation_counts?.compose_with || 0}</span>
+            <span>相似 {record.result.relation_counts?.similar_to || 0}</span>
+          </div>
+        </div>
+        {record.result.pending_profiles?.length > 0 && <div className="dsh-analyze-pending">
+          <span>{record.result.pending_profiles.length} 项技能未能理解：{record.result.pending_profiles.join('、')}</span>
+          {isLatest && onRetryProfiles && <button type="button" disabled={retryDisabled} onClick={onRetryProfiles}>补齐</button>}
+        </div>}
+        {record.result.pending_relations > 0 && <div className="dsh-analyze-pending">
+          <span>还有 {record.result.pending_relations} 对关系未能判断</span>
+          {isLatest && onRetryRelations && <button type="button" disabled={retryDisabled} onClick={() => onRetryRelations(record.id)}>重试这 {record.result.pending_relations} 对</button>}
+        </div>}
+        {record.result.seconds && <div className="dsh-analyze-timing-body">
+          {record.result.retried_candidates ? <p>本次仅复核 {record.result.retried_candidates} 对关系，共耗时 {formatBuildDuration(record.result.seconds.total)}。</p> : <dl className="dsh-timing-metrics">
+            <div><dt>理解技能</dt><dd>{Math.round(record.result.seconds.profiles)} 秒</dd></div>
+            <div><dt>分析关联</dt><dd>{Math.round(record.result.seconds.retrieval)} 秒</dd></div>
+            {(record.result.model_calls?.screen || record.result.screened_out) > 0 && <div><dt>初筛</dt><dd>{Math.round(record.result.seconds.screen)} 秒</dd></div>}
+            <div><dt>关系复核</dt><dd>{Math.round(record.result.seconds.relations)} 秒</dd></div>
+          </dl>}
+        </div>}
+      </div>}
+    </div>
+  }
   const routeSeconds = detail?.action === 'route' && detail.finishedAt ? (Date.parse(detail.finishedAt) - Date.parse(detail.startedAt)) / 1000 : NaN
   const routeDuration = Number.isFinite(routeSeconds) && routeSeconds >= 0
     ? `作业耗时 ${routeSeconds.toLocaleString('zh-CN', { maximumFractionDigits: 1 })} 秒` : null
   const routeSummary = [retrievalModes[detail?.retrievalMode], routeDuration].filter(Boolean).join(' · ')
   if (!tasks?.length && !detail && !evaluation && !error && !history.length)
-    return showHistory && tasks ? <p>暂无建图记录。</p> : null
+    return showHistory && tasks ? <p className="dsh-history-empty">暂无建图记录。</p> : null
   return <section className="dsh-tasks">
     {error && <p role="alert">{error}</p>}
     {tasks?.map(task => <div className="dsh-task" key={task.id}>
@@ -193,19 +282,33 @@ export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skill
         <span>{task.error || task.progress || new Date(task.startedAt).toLocaleString()}</span>
         {['running', 'stopping'].includes(task.status) && <button disabled={task.status === 'stopping' || cancelling.includes(task.id)} onClick={() => void cancel(task.id)}>取消</button>}
       </div>)}
-    {showHistory && selectedDetail && latestDetail && latestDetail.id !== selectedDetail.id && <button type="button" className="dsh-latest-task" onClick={() => { readSequence.current++; setSelectedDetail(null) }}>查看最新记录</button>}
-    {detail && <section className="dsh-result" aria-label="作业结果"><div className="dsh-row"><h3>{detail.action === 'create' && detail.status === 'completed' ? '生成的草稿' : `${names[detail.action]} ${states[detail.status]}`}</h3>{!showHistory && detail.action !== 'route' && detail.action !== 'evaluate-batch' && <button type="button" onClick={() => setLatestDetail(null)}>关闭</button>}</div>
-      {detail.error && (detail.action === 'analyze' && detail.status === 'failed' ? <div className="dsh-graph-error">
-        <div className="dsh-row"><AlertCircle size={16} aria-hidden="true" /><strong>失败详情</strong>
-          <button type="button" data-copied={copied === detail.id} onClick={() => void copyError(detail)}>
-            {copied === detail.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-            <span aria-live="polite">{copied === detail.id ? '已复制' : copied === 'failed:' + detail.id ? '复制失败，重试' : '复制'}</span>
+    {showHistory ? (history.length > 0 && <ul className="dsh-build-timeline" aria-label="建图历史列表">
+      {history.map((item, index) => {
+        const isLatest = index === 0
+        const isOpen = expandedId === item.id
+        const full = historyDetails[item.id] || (latestDetail?.id === item.id ? latestDetail : item)
+        const summary = summarizeBuildTask(full)
+        const duration = resolveTaskDurationSeconds(full)
+        const isLoading = loadingId === item.id && !historyDetails[item.id] && latestDetail?.id !== item.id
+        return <li key={item.id} className="dsh-build-timeline-item" data-open={isOpen ? 'true' : undefined}>
+          <button type="button" className="dsh-build-timeline-head" aria-expanded={isOpen} onClick={() => void toggleHistoryItem(item.id)}>
+            <span className="dsh-history-top">
+              <ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" />
+              <span className="dsh-task-state" data-state={item.status}>{states[item.status]}</span>
+              {isLatest && <span className="dsh-history-latest">最新</span>}
+              <time dateTime={item.startedAt}>{new Date(item.startedAt).toLocaleString()}</time>
+              {duration !== undefined && <span className="dsh-history-duration"><Clock size={12} strokeWidth={1.8} aria-hidden="true" />{formatBuildDuration(duration)}</span>}
+            </span>
+            {summary.progressText && <span className="dsh-history-meta">{summary.progressText}</span>}
           </button>
-          {onConfigureEmbedding && /向量|embedding|\b40[13]\b|认证|API 密钥|API key|连接/i.test(detail.error) &&
-            <button type="button" onClick={onConfigureEmbedding}>检查向量模型配置</button>}
-        </div>
-        <pre role="alert">{detail.error}</pre>
-      </div> : <p role="alert">{detail.error}</p>)}
+          {isOpen && <div className="dsh-build-timeline-body">
+            {isLoading ? <p className="dsh-history-loading" role="status"><Loader2 size={14} className="dsh-progress-icon" aria-hidden="true" />正在读取详情…</p>
+              : renderAnalyzeDetail(full, isLatest)}
+          </div>}
+        </li>
+      })}
+    </ul>) : detail && <section className="dsh-result" aria-label="作业结果"><div className="dsh-row"><h3>{detail.action === 'create' && detail.status === 'completed' ? '生成的草稿' : `${names[detail.action]} ${states[detail.status]}`}</h3>{detail.action !== 'route' && detail.action !== 'evaluate-batch' && <button type="button" onClick={() => setLatestDetail(null)}>关闭</button>}</div>
+      {detail.error && <p role="alert">{detail.error}</p>}
       {detail.resultError && <p role="alert">{detail.resultError}</p>}
       {detail.action === 'route' && <>
         {detail.query && <p>{detail.query}</p>}
@@ -228,39 +331,6 @@ export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skill
         </div>
       </article>)}
       {detail.result?.warning && <p role="alert">{detail.result.warning}</p>}
-      {detail.action === 'analyze' && detail.result && <div className="dsh-analyze-body">
-        <div className="dsh-analyze-actions">
-          <p className="dsh-analyze-lead">图谱已发布 · {detail.result.skill_count} 个技能</p>
-          <div className="dsh-analyze-stats">
-            <span>可组合 {detail.result.relation_counts?.compose_with || 0}</span>
-            <span>相似 {detail.result.relation_counts?.similar_to || 0}</span>
-          </div>
-        </div>
-        {detail.result.pending_profiles?.length > 0 && <details>
-          <summary><ChevronRight size={14} strokeWidth={1.8} className="dsh-disclosure-chevron" aria-hidden="true" /><span>{detail.result.pending_profiles.length} 项画像待补</span></summary>
-          <p>{detail.result.pending_profiles.join('、')}</p>
-          {onRetryProfiles && <button disabled={retryDisabled} onClick={onRetryProfiles}>补齐画像</button>}
-        </details>}
-        {detail.result.pending_relations > 0 && <details>
-          <summary><ChevronRight size={14} strokeWidth={1.8} className="dsh-disclosure-chevron" aria-hidden="true" /><span>还有 {detail.result.pending_relations} 对候选未能判断</span></summary>
-          {onRetryRelations && <button disabled={retryDisabled} onClick={() => onRetryRelations(detail.id)}>重试这 {detail.result.pending_relations} 对</button>}
-        </details>}
-        {detail.result.seconds && <details className="dsh-analyze-timing">
-          <summary><ChevronRight size={14} strokeWidth={1.8} className="dsh-disclosure-chevron" aria-hidden="true" /><span>{detail.result.retried_candidates ? '复核' : '建图'}耗时 · {Math.round(detail.result.seconds.total)} 秒</span></summary>
-          <div className="dsh-analyze-timing-body">
-            {detail.result.retried_candidates ? <p>本次仅复核 {detail.result.retried_candidates} 对候选。</p> : <>
-              <dl className="dsh-timing-metrics">
-                <div><dt>画像</dt><dd>{Math.round(detail.result.seconds.profiles)} 秒</dd></div>
-                <div><dt>向量与候选</dt><dd>{Math.round(detail.result.seconds.retrieval)} 秒</dd></div>
-                {(detail.result.model_calls?.screen || detail.result.screened_out) > 0 && <div><dt>初筛</dt><dd>{Math.round(detail.result.seconds.screen)} 秒</dd></div>}
-                <div><dt>关系复核</dt><dd>{Math.round(detail.result.seconds.relations)} 秒</dd></div>
-                <div><dt>候选对</dt><dd>{detail.result.candidate_pairs}{detail.result.screened_out > 0 ? `（初筛排除 ${detail.result.screened_out}）` : ''}</dd></div>
-              </dl>
-            </>}
-          </div>
-        </details>}
-        {!compact && <p className="dsh-path">{detail.result.index_dir}</p>}
-      </div>}
       {detail.action === 'evaluate' && detail.result && <EvaluationReport task={detail} />}
       {detail.action === 'evaluate-batch' && detail.result && <div aria-label="批量评估结果">
         <p>共 {detail.result.total} 项 · 已评估 {detail.result.completed} · 失败 {detail.result.failed} · 跳过 {detail.result.skipped ?? 0} · 待评估 {detail.result.unattempted}</p>
@@ -270,11 +340,6 @@ export function TaskList({ revision, latestTaskId, sourcePath, onlyAction, skill
         {detail.result.failed > 0 && onRetryBatch && <button disabled={retryDisabled} onClick={() => onRetryBatch(detail.id)}>重试失败技能</button>}
       </div>}
     </section>}
-    {showHistory && history.some(task => task.id !== latestDetail?.id) && <details className="dsh-graph-history"><summary><ChevronRight size={14} strokeWidth={1.8} className="dsh-disclosure-chevron" aria-hidden="true" /><span>更多记录</span></summary>
-      <ul>{history.filter(task => task.id !== latestDetail?.id).map(task => <li key={task.id}>
-        <button type="button" aria-current={selectedDetail?.id === task.id ? 'true' : undefined} onClick={() => void open(task.id, true)}><time dateTime={task.startedAt}>{new Date(task.startedAt).toLocaleString()}</time><span className="dsh-task-state" data-state={task.status}>{states[task.status]}</span></button>
-      </li>)}</ul>
-    </details>}
     {evaluation && <EvaluationReport task={evaluation} />}
   </section>
 }

@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { sourceLines } from './upstream/src/data'
 
 export type FindingLocation = { file: string, line: number }
@@ -8,7 +9,7 @@ type Scan = { count?: number, complete?: boolean, findings?: Finding[], scan_iss
 export function InjectionDetails({ scan, onLocate }: { scan?: Scan, onLocate?: (location: FindingLocation) => void }) {
   if (!scan || !scan.count || !scan.findings?.length) return null
   return <details className="dsh-injection-details">
-    <summary>{`检测到 ${scan.count} 处需留意的内容`}</summary>
+    <summary><ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" /><span>{`检测到 ${scan.count} 处需留意的内容`}</span></summary>
     <ul>
       {scan.findings.map((finding, index) => {
         const location = `${finding.file}:${finding.line}`

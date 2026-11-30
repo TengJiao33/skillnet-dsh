@@ -254,8 +254,16 @@ test('M13 wizard describes missing dependencies and its gate skips the status re
     ready: false, pythonFound: null, pythonVersion: null, uvFound: false, venvExists: false, sdkVersion: null,
     expectedSdkVersion: '0.1.5', reason: '需要 Python 3.10 或更高版本。',
   } }));
-  assert.match(html, /准备 Python 环境/);
-  assert.match(html, /未检测到 Python/);
+  assert.match(html, /初始化 SkillNet/);
+  assert.match(html, /未检测到可用的 Python 3\.10\+ 环境/);
+  assert.doesNotMatch(html, /检测到的解释器/);
+  const readyHtml = renderToStaticMarkup(createElement(SetupWizard, { report: {
+    ready: false, pythonFound: '/usr/bin/python3', pythonVersion: '3.12.0', uvFound: false, venvExists: false, sdkVersion: null,
+    expectedSdkVersion: '0.1.5',
+  } }));
+  assert.match(readyHtml, /开始安装/);
+  assert.match(readyHtml, /清华镜像/);
+  assert.doesNotMatch(readyHtml, /检测到的解释器|3\.12\.0/);
   const calls = [];
   t.mock.method(globalThis, 'fetch', async url => {
     calls.push(url);
@@ -295,4 +303,75 @@ test('M14 follows DSH locale changes and leaves editor values and source lines i
   language = 'en';
   assert.equal(followHostLocale(ctx), undefined);
   assert.equal(translateUI('我的技能库'), '我的技能库');
+});
+
+test('RoutingSwitch renders default enabled/disabled states with hover info tooltip', async () => {
+  const { RoutingSwitch } = await component('RoutingSwitch.tsx');
+  const on = renderToStaticMarkup(createElement(RoutingSwitch, { enabled: true, onToggle() {} }));
+  assert.match(on, /role="switch"[^>]*aria-checked="true"/);
+  assert.match(on, /data-enabled="true"/);
+  assert.match(on, /<span class="dsh-routing-label">路由<\/span>/);
+  assert.match(on, /aria-label="关于技能路由"/);
+  assert.match(on, /role="tooltip"[\s\S]*技能路由[\s\S]*自动匹配并加载合适的技能[\s\S]*仍可管理技能库/);
+  assert.doesNotMatch(on, /·|自动路由/);
+  const off = renderToStaticMarkup(createElement(RoutingSwitch, { enabled: false, onToggle() {} }));
+  assert.match(off, /role="switch"[^>]*aria-checked="false"/);
+  assert.match(off, /data-enabled="false"/);
+});
+
+test('BuildProgress formats durations, calculates stage percentages, and renders live monitor views', async () => {
+  const { formatBuildDuration, buildProgressPercent, summarizeBuildTask, BuildProgressBar, BuildProgressDialog } = await component('BuildProgress.tsx');
+  assert.equal(formatBuildDuration(42), '42 秒');
+  assert.equal(formatBuildDuration(120), '2 分钟');
+  assert.equal(formatBuildDuration(135), '2 分 15 秒');
+  assert.equal(formatBuildDuration(3660), '1 小时 1 分');
+
+  assert.equal(buildProgressPercent({ stage: 'planning', totalSkills: 100, profilesDone: 0, profilesCached: 0, profilesGenerated: 0, profilesFailed: 0 }), 5);
+  assert.equal(buildProgressPercent({ stage: 'profiles', totalSkills: 100, profilesDone: 50, profilesCached: 20, profilesGenerated: 30, profilesFailed: 0 }), 28);
+  assert.equal(buildProgressPercent({ stage: 'relations', totalSkills: 100, profilesDone: 100, profilesCached: 50, profilesGenerated: 50, profilesFailed: 0, relationsTotal: 40, relationsDone: 20 }), 80);
+  assert.equal(buildProgressPercent({ stage: 'completed', totalSkills: 100, profilesDone: 100, profilesCached: 50, profilesGenerated: 50, profilesFailed: 0 }), 100);
+
+  const killedSummary = summarizeBuildTask({
+    status: 'killed',
+    durationSeconds: 75,
+    progressDetail: { stage: 'killed', totalSkills: 200, profilesDone: 120, profilesCached: 40, profilesGenerated: 80, profilesFailed: 0 },
+  });
+  assert.equal(killedSummary.durationText, '1 分 15 秒');
+  assert.match(killedSummary.progressText, /已理解 120\/200/);
+  assert.match(killedSummary.progressText, /进度已保存/);
+
+  const runningTask = {
+    id: 'task-1',
+    status: 'running',
+    startedAt: new Date(Date.now() - 15_000).toISOString(),
+    progressDetail: {
+      stage: 'profiles',
+      totalSkills: 600,
+      profilesDone: 240,
+      profilesCached: 100,
+      profilesGenerated: 140,
+      profilesFailed: 0,
+      currentSkill: 'variance-analysis',
+      concurrency: 6,
+      maxConcurrency: 8,
+      rateLimitWaitSec: 12,
+      elapsedSeconds: 15,
+    },
+  };
+  const bar = renderToStaticMarkup(createElement(BuildProgressBar, { task: runningTask, onExpand() {}, onCancel() {} }));
+  assert.match(bar, /理解技能/);
+  assert.match(bar, /240\/600/);
+  assert.match(bar, /variance-analysis/);
+  assert.match(bar, /6 并发/);
+  assert.match(bar, /稍候继续 12s/);
+  assert.doesNotMatch(bar, /·/);
+
+  const dialog = renderToStaticMarkup(createElement(BuildProgressDialog, { open: true, libraryName: '学术绘图', task: runningTask, onClose() {}, onCancel() {} }));
+  assert.match(dialog, /建图进度/);
+  assert.match(dialog, /学术绘图/);
+  assert.match(dialog, /6 \/ 8/);
+  assert.match(dialog, /复用已保存 100，新分析 140/);
+  assert.match(dialog, /服务繁忙，12 秒后继续/);
+  assert.match(dialog, /进度会自动保存/);
+  assert.doesNotMatch(dialog, /·/);
 });

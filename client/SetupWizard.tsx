@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
+import { AlertCircle, ChevronRight, Loader2, PackageCheck, Terminal } from 'lucide-react'
 import { api } from './api'
 import { loadFeatures } from './features'
-import { Select } from './Select'
 
 export type RuntimeStatus = {
   ready: boolean
@@ -38,9 +38,19 @@ export function RuntimeGate({ children }: { children: ReactNode }) {
   return children
 }
 
+function resolveInstallStage(job: Job | null): string {
+  if (job?.status === 'cancelling') return '正在取消安装…'
+  const last = [...(job?.logs || [])].reverse().find(line => line.trim())
+  if (!last) return '正在准备运行环境…'
+  if (/venv|虚拟环境/i.test(last)) return '正在创建独立运行环境…'
+  if (/download|collect|install|wheel|package|安装|下载/i.test(last)) return '正在下载并安装组件…'
+  if (/verify|check|sdk|核对|验证/i.test(last)) return '正在验证安装结果…'
+  return '正在安装运行组件…'
+}
+
 export function SetupWizard({ report, onReady }: { report: RuntimeStatus, onReady: () => void }) {
   const [job, setJob] = useState<Job | null>(null)
-  const [mirror, setMirror] = useState('default')
+  const [mirror, setMirror] = useState<'default' | 'tsinghua'>('default')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -89,35 +99,100 @@ export function SetupWizard({ report, onReady }: { report: RuntimeStatus, onRead
     } catch (cause: any) { setError(cause.message) }
     finally { pending.current = false; setBusy(false) }
   }
+
   const canInstall = !report.overridden && Boolean(report.pythonFound || report.uvFound)
+  const missingPython = !report.overridden && !canInstall
+  const latestLog = [...(job?.logs || [])].reverse().find(line => line.trim()) || ''
+  const stageText = resolveInstallStage(job)
+  const failed = job?.status === 'failed'
+  const introText = report.overridden
+    ? '当前指定的 Python 环境尚未就绪。请检查环境变量配置，或取消指定后改用自动安装。'
+    : canInstall
+      ? '首次使用需要安装运行组件，独立保存在插件目录内，不会影响本机其他环境，通常约需 1 分钟。'
+      : '请先在本机安装 Python 3.10 或更高版本，完成后重新打开 DSH 即可继续。'
+
   return <main className="dsh-page dsh-setup-page">
     <section className="dsh-card dsh-setup-card">
       <header className="dsh-setup-header">
-        <h1>准备 Python 环境</h1>
-        <p>{report.reason}</p>
+        <div className="dsh-setup-title-row">
+          <span className="dsh-setup-badge" aria-hidden="true"><PackageCheck size={19} strokeWidth={1.85} /></span>
+          <div>
+            <h1>初始化 SkillNet</h1>
+            <span className="dsh-setup-subtitle">首次使用仅需配置一次</span>
+          </div>
+        </div>
+        <p>{introText}</p>
       </header>
-      <div className="dsh-setup-meta">
-        <span>检测到的解释器</span>
-        <strong>{report.pythonFound ? <span title={report.pythonFound}>Python {report.pythonVersion}</span> : '未检测到 Python'}</strong>
+
+      {missingPython && <div className="dsh-setup-missing" role="status">
+        <AlertCircle size={15} strokeWidth={1.9} aria-hidden="true" />
+        <span>未检测到可用的 Python 3.10+ 环境</span>
+      </div>}
+
+      {active ? <div className="dsh-setup-progress" role="status" aria-live="polite">
+        <div className="dsh-setup-progress-head">
+          <span className="dsh-setup-progress-title">
+            <Loader2 size={15} strokeWidth={2} className="dsh-progress-icon" aria-hidden="true" />
+            <strong>{stageText}</strong>
+          </span>
+          <button type="button" className="dsh-setup-cancel" disabled={busy || job?.status === 'cancelling'} onClick={() => void act(true)}>
+            {job?.status === 'cancelling' ? '取消中…' : '取消'}
+          </button>
+        </div>
+        <div className="dsh-setup-progress-track" aria-hidden="true"><span /></div>
+        <div className="dsh-setup-progress-foot">
+          <span className="dsh-setup-progress-log">{latestLog || '正在后台准备组件，请稍候…'}</span>
+          <span className="dsh-setup-progress-mirror">{mirror === 'tsinghua' ? '清华镜像' : 'PyPI 官方源'}</span>
+        </div>
+      </div> : canInstall && <>
+        <div className="dsh-setup-field">
+          <div className="dsh-setup-field-head">
+            <span>下载源</span>
+            <small>国内网络较慢时建议选清华镜像</small>
+          </div>
+          <div className="dsh-setup-mirrors" role="group" aria-label="下载源">
+            <button type="button" aria-pressed={mirror === 'default'} disabled={busy} onClick={() => setMirror('default')}>
+              <span>PyPI 官方源</span>
+            </button>
+            <button type="button" aria-pressed={mirror === 'tsinghua'} disabled={busy} onClick={() => setMirror('tsinghua')}>
+              <span>清华镜像</span>
+              <em>推荐</em>
+            </button>
+          </div>
+        </div>
+        <div className="dsh-setup-actions">
+          <button type="button" className="primary-button" disabled={busy} onClick={() => void act()}>
+            {job?.status === 'failed' || job?.status === 'cancelled' ? '重新安装' : '开始安装'}
+          </button>
+        </div>
+      </>}
+
+      {(error || job?.error) && <div className="dsh-setup-error" role="alert">
+        <AlertCircle size={15} strokeWidth={1.9} aria-hidden="true" />
+        <div>
+          <p>{error || job?.error}</p>
+          {canInstall && !active && <small>若因网络超时失败，可切换为「清华镜像」后点击重新安装。</small>}
+        </div>
+      </div>}
+
+      <div className="dsh-setup-disclosures">
+        {!!job?.logs.length && <details className="dsh-setup-disclosure" open={failed || undefined}>
+          <summary>
+            <ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" />
+            <Terminal size={13} strokeWidth={1.8} aria-hidden="true" />
+            <span>查看安装日志</span>
+            <small>{job.logs.length} 条</small>
+          </summary>
+          <pre>{job.logs.join('\n')}</pre>
+        </details>}
+        <details className="dsh-setup-disclosure">
+          <summary>
+            <ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" />
+            <span>手动指定已有环境</span>
+          </summary>
+          <p>如果你本机已准备好包含 SkillNet {report.expectedSdkVersion} 的 Python 环境，可将环境变量 <code>DSH_SKILLNET_PYTHON</code> 设为对应路径后重启 DSH。</p>
+        </details>
       </div>
-      <label className="dsh-setup-field">
-        <span>下载源</span>
-        <Select aria-label="下载源" value={mirror} disabled={busy || active} onValueChange={setMirror}>
-          <option value="default">PyPI 官方源</option><option value="tsinghua">清华镜像</option>
-        </Select>
-      </label>
-      <div className="dsh-setup-actions">
-        {active ? <><span role="status">{job?.status === 'cancelling' ? '正在取消…' : '正在安装依赖…'}</span>
-          <button type="button" disabled={busy || job?.status === 'cancelling'} onClick={() => void act(true)}>取消安装</button></>
-          : <button type="button" className="primary-button" disabled={busy || !canInstall} onClick={() => void act()}>
-            {job?.status === 'failed' || job?.status === 'cancelled' ? '重新安装' : '安装依赖'}
-          </button>}
-      </div>
-      {(error || job?.error) && <p className="dsh-setup-error" role="alert">{error || job?.error}</p>}
-      {!!job?.logs.length && <details className="dsh-setup-disclosure"><summary>查看日志</summary><pre>{job.logs.join('\n')}</pre></details>}
-      <details className="dsh-setup-disclosure"><summary>手动指定 Python</summary>
-        <p>在含 SkillNet {report.expectedSdkVersion} 的 Python 环境中，将解释器路径设为 <code>DSH_SKILLNET_PYTHON</code>，然后重新打开 DSH。</p>
-      </details>
     </section>
   </main>
 }

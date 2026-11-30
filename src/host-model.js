@@ -127,7 +127,12 @@ export function createHostModel(ctx) {
       if (reason?.kind === 'error') {
         const failure = reason.error || reason.failure || {};
         const code = failure.code ? `（${plain(failure.code)}）` : '';
-        throw new Error(`DSH 模型 ${plain(model.selection.model)} 调用失败${code}：${plain(failure.message || '未收到模型回复。').slice(0, 2000)}`);
+        const error = new Error(`DSH 模型 ${plain(model.selection.model)} 调用失败${code}：${plain(failure.message || '未收到模型回复。').slice(0, 2000)}`);
+        const status = Number(failure.status ?? failure.statusCode);
+        if (Number.isInteger(status) && status >= 400 && status < 600) error.status = status;
+        const retry = failure.headers?.get?.('retry-after') ?? failure.headers?.['retry-after'];
+        if (typeof retry === 'string' || typeof retry === 'number') error.headers = { 'retry-after': retry };
+        throw error;
       }
       if (reason?.kind === 'max-tokens' || ['max-tokens', 'length'].includes(finish?.reason?.kind)) {
         if (request.format === 'relation-lines' && last) return { content: textBlocks(last.data.message), truncated: true, sessionId };

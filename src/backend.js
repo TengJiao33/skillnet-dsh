@@ -6,6 +6,10 @@ import { createInterface } from 'node:readline';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const protocolLimit = 24 * 1024 * 1024;
 const localActions = new Set(['local-library', 'settings', 'check', 'validate', 'analysis-plan']);
+const actionTimeoutMs = {
+  analyze: 3_600_000, create: 3_600_000, evaluate: 3_600_000, 'review-sample': 3_600_000,
+  'analysis-step': 600_000, route: 720_000, inspect: 180_000, discover: 60_000, search: 60_000,
+};
 const sendLine = (handle, value) => new Promise((resolve, reject) => {
   handle.stdin.write(JSON.stringify(value) + '\n', 'utf8', error => error ? reject(error) : resolve());
 });
@@ -212,8 +216,7 @@ export function createBackend(subprocess, config = {}) {
     // A large background build is cancellable and has per-request timeouts.
     // A whole-build deadline would also abort healthy, progressing builds.
     if (request.action !== 'analyze' || !bridged) {
-      const timeout = ['analyze', 'create', 'evaluate', 'review-sample'].includes(request.action) ? 3_600_000 : request.action === 'analysis-step' ? 600_000 : request.action === 'route' ? 720_000 : request.action === 'inspect' ? 180_000 : 30_000;
-      signals.push(AbortSignal.timeout(timeout));
+      signals.push(AbortSignal.timeout(actionTimeoutMs[request.action] ?? 30_000));
     }
     const signal = AbortSignal.any(signals);
     if (bridged && !invokeHost) throw new Error('DSH 模型通道尚未连接。');
@@ -242,7 +245,7 @@ export function createBackend(subprocess, config = {}) {
     try {
       if (streamed) {
         let result, activeModels = 0;
-        const modelLimit = request.action === 'analyze' && request.max_workers === 4 ? 4 : 2;
+        const modelLimit = request.action === 'analyze' ? Math.max(1, Math.min(request.max_workers || 8, 12)) : 2;
         handle.stdin.on('error', () => rpcAbort.abort(new Error('模型通信进程已退出。')));
         const send = value => sendLine(handle, value);
         await send(report ? { ...request, _progress: true } : request);
@@ -253,7 +256,7 @@ export function createBackend(subprocess, config = {}) {
           try { reply = { ok: true, data: await invokeHost(call, signal) }; }
           catch (error) {
             signal.throwIfAborted();
-            reply = { ok: false, error: error.message };
+            reply = { ok: false, error: error.message, ...(error.code === 'ANALYSIS_RATE_LIMIT' && { code: error.code }) };
           } finally { activeModels--; }
           signal.throwIfAborted();
           await send({ id: call.id, ...reply });
@@ -263,7 +266,9 @@ export function createBackend(subprocess, config = {}) {
           for await (const line of lines) {
             if (Buffer.byteLength(line) > protocolLimit) throw new Error('模型通信数据超过大小限制。');
             const value = JSON.parse(line);
-            if (report && value.type === 'relation-progress' && Number.isSafeInteger(value.remaining) && value.remaining > 0) {
+            if (report && value.type === 'analysis-progress' && typeof value.progress === 'string' && value.detail && typeof value.detail === 'object') {
+              onProgress(value.progress, value.detail);
+            } else if (report && value.type === 'relation-progress' && Number.isSafeInteger(value.remaining) && value.remaining > 0) {
               onProgress(`正在复核剩余 ${value.remaining} 对候选`);
             } else if (bridged && value.type === 'host-call') {
               if (typeof value.id !== 'string' || pending.has(value.id) || !['chat', 'explore'].includes(value.method) ||

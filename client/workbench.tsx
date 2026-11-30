@@ -1,10 +1,12 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { AlertCircle, ArrowUpRight, BarChart3, Check, History, ListChecks, Loader2, Share2, SlidersHorizontal, Sparkles, X } from 'lucide-react'
+import { AlertCircle, ArrowUpRight, BarChart3, Check, History, ListChecks, Loader2, Share2, SlidersHorizontal, X } from 'lucide-react'
 import { DialogHeader } from './DialogHeader'
 import App from './upstream/src/App'
 import type { WorkbenchContext } from './upstream/src/App'
 import { api, ApiError } from './api'
+import { BuildProgressBar, BuildProgressDialog, buildProgressPercent } from './BuildProgress'
+import { RoutingSwitch } from './RoutingSwitch'
 import { EmbeddingSetupDialog } from './EmbeddingSetupDialog'
 import type { EmbeddingSetupMode } from './EmbeddingSetupDialog'
 import { embeddingSummary, settingsUpdated } from './embeddingPresets'
@@ -176,14 +178,18 @@ function ModelOperationDialog({ context, target, disabled, onClose, onConfirm }:
   </dialog>
 }
 
-function GraphAction({ context, busy, running, onStart }: {
-  context: WorkbenchContext, busy: boolean, running: boolean, onStart: () => void
+export { RoutingSwitch }
+
+function GraphAction({ context, busy, running, percent, onStart, onInspect }: {
+  context: WorkbenchContext, busy: boolean, running: boolean, percent?: number, onStart: () => void, onInspect?: () => void
 }) {
   return <button type="button" className="dsh-workbench-action dsh-graph-action"
-    title="检查技能库并启动后台建图"
-    disabled={busy || running || !context.localData?.source.skills.length} onClick={onStart}>
-    <Share2 size={18} strokeWidth={1.8} aria-hidden="true" />
-    {busy ? '正在检查…' : running ? '建图中' : context.localData?.analysis ? '更新图谱' : '建图'}
+    data-running={running ? 'true' : undefined}
+    title={running ? '查看实时建图进度' : '检查技能库并启动后台建图'}
+    disabled={busy || (!running && !context.localData?.source.skills.length)}
+    onClick={running && onInspect ? onInspect : onStart}>
+    {running ? <Loader2 size={15} strokeWidth={2} className="dsh-progress-icon" aria-hidden="true" /> : <Share2 size={18} strokeWidth={1.8} aria-hidden="true" />}
+    {busy ? '正在检查…' : running ? (typeof percent === 'number' ? `建图中 ${percent}%` : '建图中') : context.localData?.analysis ? '更新图谱' : '建图'}
   </button>
 }
 
@@ -204,13 +210,18 @@ function LibraryTaskDialog({ heading, libraryName, onClose, children, open = tru
 }
 
 export function LibraryWorkbench({ logo, headerActions, active, target, onTarget, onUseSkill, onRouteDraft, onDiscover, onCreate, onDerive }: { logo: string, headerActions: ReactNode, active: boolean, target: ModelTarget, onTarget: (value: ModelTarget) => void, onUseSkill: (selection: SkillDraft) => void, onRouteDraft: (selection: RouteDraft) => void, onDiscover: () => void, onCreate: () => void, onDerive?: (source: string) => void }) {
-  const { graphComposeAndLocate, libraryUsageSummary, draftEditAndDerive } = useFeatures()
+  const { libraryUsageSummary, draftEditAndDerive } = useFeatures()
   const [usage, setUsage] = useState<WorkbenchContext | null>(null)
   const [embedding, setEmbedding] = useState<EmbeddingSummary>()
   const [embeddingSetup, setEmbeddingSetup] = useState<{ mode: EmbeddingSetupMode, context?: WorkbenchContext } | null>(null)
+  const [autoRouting, setAutoRouting] = useState(true)
+  const [routingSaving, setRoutingSaving] = useState(false)
   const [latest, setLatest] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<Record<string, boolean>>({})
   const [running, setRunning] = useState<Record<string, boolean>>({})
+  const [activeBuilds, setActiveBuilds] = useState<Record<string, any | null>>({})
+  const [buildDialogKey, setBuildDialogKey] = useState<string | null>(null)
+  const [stoppingBuildIds, setStoppingBuildIds] = useState<string[]>([])
   const starting = useRef(new Set<string>())
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [notices, setNotices] = useState<Record<string, string>>({})
@@ -219,7 +230,6 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const startedGraphs = useRef(new Set<string>())
   const [modelsOpen, setModelsOpen] = useState(false)
-  const [matchingOpen, setMatchingOpen] = useState(false)
   const [batchOpen, setBatchOpen] = useState(false)
   const [batchMode, setBatchMode] = useState<'missing' | 'all'>('missing')
   const [useSelection, setUseSelection] = useState<UseSelection | null>(null)
@@ -230,9 +240,6 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
     return () => window.removeEventListener('skillnet-edit-in-chat', editInChat)
   }, [draftEditAndDerive])
   const [confirmation, setConfirmation] = useState<{ context: WorkbenchContext, action: 'evaluate' } | null>(null)
-  const [queries, setQueries] = useState<Record<string, string>>({})
-  const queryId = useId()
-  const queryInput = useRef<HTMLInputElement>(null)
   const installations = useInstallationManagement(active, name => announce(`已卸载 ${name}。可在「管理」的「已移除技能」中恢复。`))
   useEffect(() => () => clearTimeout(noticeTimer.current), [])
   useEffect(() => {
@@ -250,6 +257,44 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
     window.addEventListener(settingsUpdated, refresh)
     return () => { controller?.abort(); window.removeEventListener(settingsUpdated, refresh) }
   }, [active])
+  useEffect(() => {
+    if (!active) return
+    const controller = new AbortController()
+    void api('routing-config', {}, controller.signal).then(value => {
+      if (!controller.signal.aborted && typeof value?.enabled === 'boolean') setAutoRouting(value.enabled)
+    }).catch(() => {})
+    return () => controller.abort()
+  }, [active])
+  async function toggleAutoRouting() {
+    if (routingSaving) return
+    const prev = autoRouting
+    const next = !prev
+    setAutoRouting(next)
+    setRoutingSaving(true)
+    try {
+      const value = await api('routing-config', { enabled: next })
+      const applied = typeof value?.enabled === 'boolean' ? value.enabled : next
+      setAutoRouting(applied)
+      announce(applied ? '已开启技能路由。' : '已关闭技能路由，对话不再自动调用。')
+    } catch {
+      setAutoRouting(prev)
+      announce('路由设置保存失败，请重试。', undefined, true)
+    } finally {
+      setRoutingSaving(false)
+    }
+  }
+  async function cancelBuild(task: any, key: string) {
+    if (!task?.id || stoppingBuildIds.includes(task.id)) return
+    setStoppingBuildIds(value => [...value, task.id])
+    try {
+      await api('cancel', { id: task.id })
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : '无法取消建图，请重试。'
+      setErrors(value => ({ ...value, [key]: message }))
+      announce('无法取消建图，请重试。', key, true)
+      setStoppingBuildIds(value => value.filter(id => id !== task.id))
+    }
+  }
   function clearNotice() {
     clearTimeout(noticeTimer.current)
     setNotice(null)
@@ -307,7 +352,6 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
   const tasks = (context: WorkbenchContext, action: WorkbenchAction) => {
     const key = jobKey(context, action)
     const pickSkill = (id: string) => {
-      if (action === 'route') setMatchingOpen(false)
       if (action === 'evaluate-batch') setBatchOpen(false)
       context.selectSkill(id)
     }
@@ -316,16 +360,20 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
       <TaskList key={key} revision={0} latestTaskId={latest[key]} sourcePath={context.library?.sourcePath} onlyAction={action} skillId={action === 'evaluate' ? context.selectedSkill?.id : undefined} enabled={active} compact
         showHistory={action === 'analyze'}
         onPick={pickSkill}
-        onUse={action === 'route' ? task => setUseSelection({ kind: 'route', id: task.id, names: task.result.skills.map((skill: { name: string }) => skill.name), pickSkill }) : undefined}
-        onLocate={graphComposeAndLocate && action === 'route' ? ids => { setMatchingOpen(false); context.locateSkills(ids) } : undefined}
         onRetryProfiles={() => void start(context, 'analyze')}
         onRetryRelations={id => void start(context, 'analyze', { retryTaskId: id })}
         onConfigureEmbedding={action === 'analyze' ? () => setEmbeddingSetup({ mode: 'configure' }) : undefined}
         onRetryBatch={id => void start(context, 'evaluate-batch', { retryTaskId: id })}
         retryDisabled={!!busy[key] || !!running[key]}
         onRunningChange={active => setRunning(value => value[key] === active ? value : { ...value, [key]: active })}
+        onActiveTaskChange={action === 'analyze' ? task => {
+          setActiveBuilds(value => value[key] === task ? value : { ...value, [key]: task })
+          if (!task) setBuildDialogKey(current => current === key ? null : current)
+        } : undefined}
         onSettled={(task, wasRunning) => {
           if (action !== 'analyze') return
+          setStoppingBuildIds(value => value.filter(id => id !== task.id))
+          setBuildDialogKey(current => current === key ? null : current)
           const startedHere = startedGraphs.current.delete(task.id)
           if (!wasRunning && !startedHere) return
           if (task.status === 'completed') { context.refresh(); announce('图谱已更新。', key) }
@@ -342,15 +390,14 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
         <button type="button" className="dsh-workbench-action dsh-embedding-empty-action" onClick={() => void start(context, 'analyze')}
           disabled={Boolean(busy[jobKey(context, 'analyze')] || running[jobKey(context, 'analyze')])}>配置向量模型并建图</button>
       </> : null}
-      renderLibraryManagement={(closeMenu, context) => <>
-        {context.library && <button type="button" aria-haspopup="dialog" onClick={() => { closeMenu(); clearNotice(); setBatchOpen(true) }}><ListChecks size={15} strokeWidth={1.8} aria-hidden="true" />批量评估</button>}
+      renderLibraryManagement={closeMenu => <>
         <RemovedInstallations management={installations} onOpen={() => { closeMenu(); clearNotice() }} />
       </>}
+      renderListActions={context => context.library && <button type="button" className="dsh-list-batch-action" aria-haspopup="dialog"
+        disabled={!context.localData?.source.skills.length}
+        onClick={() => { clearNotice(); setBatchOpen(true) }}><ListChecks size={14} strokeWidth={1.85} aria-hidden="true" />批量评估</button>}
       renderOptions={context => {
         if (!context.library) return null
-        const key = jobKey(context, 'route')
-        const query = queries[key] || ''
-        const matching = busy[key] || running[key]
         const batchKey = jobKey(context, 'evaluate-batch')
         const evaluating = busy[batchKey] || running[batchKey]
         const ready = Boolean(context.localData?.source.skills.length)
@@ -385,21 +432,7 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
               </div>
             </div>
           </details>
-          <button type="button" className="dsh-workbench-action" aria-haspopup="dialog" onClick={() => setMatchingOpen(true)}><Sparkles size={15} strokeWidth={1.8} aria-hidden="true" />任务匹配</button>
-          {matchingOpen && active && <LibraryTaskDialog heading="任务匹配" libraryName={context.library.name} onClose={() => setMatchingOpen(false)}>
-            <form className="dsh-matchbar" aria-label="任务匹配" onSubmit={event => { event.preventDefault(); if (ready) void start(context, 'route', { query: query.trim() }) }}>
-              <div className="dsh-route-query"><label htmlFor={queryId}>任务</label><div className="dsh-route-input">
-                <input ref={queryInput} id={queryId} autoFocus value={query} disabled={!ready || matching} onChange={event => setQueries(value => ({ ...value, [key]: event.target.value }))} placeholder="描述希望完成的任务" required />
-                {query && !matching && <button type="button" aria-label="清空任务" title="清空任务" onClick={() => {
-                  setQueries(value => ({ ...value, [key]: '' })); queryInput.current?.focus()
-                }}><X size={15} strokeWidth={1.8} aria-hidden="true" /></button>}
-              </div></div>
-              <button className="primary-button" type="submit" disabled={!ready || matching || !query.trim()} aria-busy={matching || undefined}>
-                {matching && <Loader2 size={15} className="dsh-progress-icon" aria-hidden="true" />}{matching ? '匹配中…' : '匹配技能'}
-              </button>
-            </form>
-            {tasks(context, 'route')}
-          </LibraryTaskDialog>}
+          <RoutingSwitch enabled={autoRouting} disabled={routingSaving} onToggle={() => void toggleAutoRouting()} />
           {batchOpen && active && <LibraryTaskDialog heading="批量评估" libraryName={context.library.name} onClose={() => setBatchOpen(false)}>
             <form onSubmit={event => { event.preventDefault(); if (ready) void start(context, 'evaluate-batch') }}>
               <fieldset disabled={evaluating || !ready} className="dsh-batch-options">
@@ -418,13 +451,29 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
       renderGraphActions={context => {
         if (!context.library) return null
         const key = jobKey(context, 'analyze')
+        const activeTask = activeBuilds[key]
+        const percent = activeTask ? buildProgressPercent(activeTask.progressDetail) : undefined
         return <>
-          <GraphAction context={context} busy={!!busy[key]} running={!!running[key]} onStart={() => void start(context, 'analyze')} />
+          <GraphAction context={context} busy={!!busy[key]} running={!!running[key]} percent={percent}
+            onStart={() => void start(context, 'analyze')} onInspect={() => setBuildDialogKey(key)} />
           <button type="button" className="dsh-workbench-action dsh-graph-history-button" aria-haspopup="dialog" aria-label="建图记录" title="建图记录" onClick={() => setOpenGraph(key)}><History size={16} strokeWidth={1.8} aria-hidden="true" /></button>
           <LibraryTaskDialog heading="建图记录" libraryName={context.library.name} open={active && openGraph === key} onClose={() => setOpenGraph(null)}>
             {tasks(context, 'analyze')}
           </LibraryTaskDialog>
           {active && notice && (!notice.key || notice.key === key) && <div className="dsh-workbench-toast" data-failed={notice.failed} role="status">{notice.failed ? <AlertCircle size={16} aria-hidden="true" /> : <Check size={16} aria-hidden="true" />}{notice.text}</div>}
+        </>
+      }}
+      renderGraphResult={context => {
+        if (!context.library) return null
+        const key = jobKey(context, 'analyze')
+        const activeTask = activeBuilds[key]
+        if (!activeTask) return null
+        return <>
+          <BuildProgressBar task={activeTask} stopping={stoppingBuildIds.includes(activeTask.id)}
+            onExpand={() => setBuildDialogKey(key)} onCancel={() => void cancelBuild(activeTask, key)} />
+          <BuildProgressDialog open={active && buildDialogKey === key} libraryName={context.library.name}
+            task={activeTask} stopping={stoppingBuildIds.includes(activeTask.id)}
+            onClose={() => setBuildDialogKey(null)} onCancel={() => void cancelBuild(activeTask, key)} />
         </>
       }}
       renderSkillActions={context => context.library && context.selectedSkill && <div className="dsh-skill-actions" role="group" aria-label="当前技能操作">
@@ -448,7 +497,7 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
       }} />}
     {confirmation && <ModelOperationDialog context={confirmation.context} target={target} disabled={Boolean(busy[jobKey(confirmation.context, confirmation.action)] || running[jobKey(confirmation.context, confirmation.action)])} onClose={() => setConfirmation(null)} onConfirm={() => { setConfirmation(null); void start(confirmation.context, confirmation.action) }} />}
     {useSelection && <ConversationDraftDialog selection={useSelection} onClose={() => setUseSelection(null)}
-      onUseSkill={onUseSkill} onRouteDraft={selection => { onRouteDraft(selection); setMatchingOpen(false) }} />}
+      onUseSkill={onUseSkill} onRouteDraft={selection => { onRouteDraft(selection) }} />}
     <InstallationManagementDialog management={installations} />
     {active && libraryUsageSummary && usage?.library && <UsageDialog libraryId={usage.library.id.replace(/^local:/, '')}
       libraryName={usage.library.name} onClose={() => setUsage(null)} onSkill={usage.selectSkill} onRelation={usage.selectRelation} />}

@@ -32,7 +32,7 @@ test('catalog locations require exact source URLs and active packages and retain
   ];
   const found = installationsFrom(rows, source);
   assert.deepEqual(found, [personal, reports]);
-  assert.deepEqual(found.map(record => installationLocation(record, connections)), ['DSH 个人技能库', '报表分析']);
+  assert.deepEqual(found.map(record => installationLocation(record, connections)), ['我的技能库', '报表分析']);
   assert.deepEqual(installationsFrom(rows, ''), []);
 });
 

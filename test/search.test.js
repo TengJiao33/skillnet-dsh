@@ -38,9 +38,24 @@ test('partial semantic timeouts preserve matches and expose a concise Chinese wa
   });
   const result = await search({ q: 'build a responsive frontend page' });
   assert.deepEqual(result.skills, [record]);
+  assert.equal(calls.length, 2);
   assert.equal(calls.filter(call => call.mode === 'vector').length, 2);
   assert.deepEqual(result.warnings, ['语义检索响应超时，请稍后重试。']);
   assert.doesNotMatch(JSON.stringify(result.warnings), /https?:|private-fixture|Server Error/);
+});
+
+test('a busy keyword batch keeps the available results and stops vector and translation expansion', async () => {
+  const calls = [];
+  const skill = { skill_name: 'pdf', skill_url: 'https://github.com/owner/repo/tree/main/pdf' };
+  const search = createSearch(async request => {
+    calls.push(request.mode);
+    if (request.sort_by === 'stars') throw Object.assign(new Error('upstream unavailable'), { status: 503 });
+    return { skills: [skill] };
+  }, { capture: () => assert.fail('Model expansion should be skipped') });
+  const result = await search({ q: 'PDF处理', limit: 5 });
+  assert.deepEqual(calls, ['keyword', 'keyword']);
+  assert.deepEqual(result.skills, [skill]);
+  assert.deepEqual(result.warnings, ['关键词检索服务暂时不可用，请稍后重试。']);
 });
 
 test('short PDF lookup recalls known sources, respects name relevance before stars, and skips redundant inference', async () => {

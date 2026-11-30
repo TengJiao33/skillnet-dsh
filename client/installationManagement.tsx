@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react'
-import { ArchiveRestore, RefreshCw, Trash2 } from 'lucide-react'
+import { ArchiveRestore, ChevronRight, RefreshCw, Trash2 } from 'lucide-react'
 import { api } from './api'
 import { useFeatures } from './features'
 import { DiffView } from './DiffView'
@@ -68,7 +68,7 @@ function installationConnection(record: Installation, libraries: Connection[]) {
 export function installationLocation(record: Installation, libraries: Connection[]) {
   const connection = installationConnection(record, libraries)
   if (connection) return connection.name
-  if (record.scope === 'user') return 'DSH 个人技能库'
+  if (record.scope === 'user') return '我的技能库'
   if (record.scope === 'project') return record.projectRoot?.split(/[\\/]/).filter(Boolean).at(-1) || '项目技能库'
   return record.path.split(/[\\/]/).filter(Boolean).at(-3) || '独立技能库'
 }
@@ -247,17 +247,17 @@ export function InstalledSkillUpdate({ record, libraries, onUpdated }: {
         {preview?.changes?.length ? <>
           {preview.currentSource !== undefined && preview.remoteSource !== undefined && discoverAndDialogPolish
             ? <DiffView before={preview.currentSource} after={preview.remoteSource}
-                header={<details className="dsh-update-files"><summary>变更文件 ({preview.changes.length})</summary><ul className="dsh-update-changes">{preview.changes.map(change => <li key={change.path}><span data-change={change.kind}>{updateKinds[change.kind]}</span><code>{change.path}</code></li>)}</ul></details>} />
+                header={<details className="dsh-update-files"><summary><ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" /><span>变更文件 ({preview.changes.length})</span></summary><ul className="dsh-update-changes">{preview.changes.map(change => <li key={change.path}><span data-change={change.kind}>{updateKinds[change.kind]}</span><code>{change.path}</code></li>)}</ul></details>} />
             : <>
-              <details className="dsh-update-files"><summary>文件变化（{preview.changes.length}）</summary><ul className="dsh-update-changes">{preview.changes.map(change => <li key={change.path}><span data-change={change.kind}>{updateKinds[change.kind]}</span><code>{change.path}</code></li>)}</ul></details>
-              {preview.currentSource !== undefined && preview.remoteSource !== undefined && <details><summary>对照技能说明</summary><h3>当前版本</h3><pre>{preview.currentSource}</pre><h3>远端版本</h3><pre>{preview.remoteSource}</pre></details>}
+              <details className="dsh-update-files"><summary><ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" /><span>文件变化（{preview.changes.length}）</span></summary><ul className="dsh-update-changes">{preview.changes.map(change => <li key={change.path}><span data-change={change.kind}>{updateKinds[change.kind]}</span><code>{change.path}</code></li>)}</ul></details>
+              {preview.currentSource !== undefined && preview.remoteSource !== undefined && <details><summary><ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" /><span>对照技能说明</span></summary><h3>当前版本</h3><pre>{preview.currentSource}</pre><h3>远端版本</h3><pre>{preview.remoteSource}</pre></details>}
             </>}
         </> : null}
         {preview?.status === 'ready' && preview.previewId && <footer className="dsh-row dsh-result-actions"><button type="button" className="primary-button" disabled={applying} onClick={() => void apply()}>{applying ? '正在更新…' : '备份并确认更新'}</button></footer>}
         {!checking && !applying && !preview && !updated && <button type="button" onClick={() => void check()}>重新检查</button>}
         {updated && <>
           <p role="status">技能已更新。{updated.backupPath ? '已备份旧版本。' : ''}</p>
-          {updated.backupPath && <details><summary>查看旧版备份路径</summary><code>{updated.backupPath}</code></details>}
+          {updated.backupPath && <details><summary><ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" /><span>查看旧版备份路径</span></summary><code>{updated.backupPath}</code></details>}
           <GraphUpdateLink connection={connection} libraryName={installationLocation(record, libraries)} onOpen={close} />
         </>}
       </div>

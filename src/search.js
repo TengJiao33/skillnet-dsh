@@ -1,11 +1,21 @@
 // Query orchestration only: retrieval remains the official hosted SkillNet SDK.
+function searchStatus(error) {
+  const status = Number(error?.status ?? error?.statusCode);
+  if (Number.isInteger(status) && status >= 400 && status < 600) return status;
+  const message = String(error?.message || error);
+  const match = message.match(/(?:\b(?:http|status(?: code)?)\s*[:=]?\s*|^|failed:\s*)([45]\d\d)\b|\b([45]\d\d)\s+(?:Client|Server|Bad Gateway|Service Unavailable|Gateway Timeout)\b/i);
+  return Number(match?.[1] ?? match?.[2]);
+}
+const isTimeout = error => [408, 504].includes(searchStatus(error)) || /time.?out|timed out|超时/i.test(`${error?.name || ''} ${error?.code || ''} ${error?.message || error}`);
+const isBusy = error => [502, 503].includes(searchStatus(error)) || isTimeout(error);
+
 function searchFailure(error, mode) {
   const message = String(error?.message || error);
   const label = mode === 'vector' ? '语义检索' : '关键词检索';
-  const status = Number(error?.status || error?.statusCode || message.match(/\b([45]\d\d)\s+(?:Client|Server)\s+Error\b/i)?.[1]);
+  const status = searchStatus(error);
   if ([401, 403].includes(status)) return `${label}服务拒绝访问，请检查访问权限。`;
   if (status === 429) return `${label}请求过于频繁，请稍后重试。`;
-  if ([408, 504].includes(status) || /time.?out|timed out|超时/i.test(message)) return `${label}响应超时，请稍后重试。`;
+  if (isTimeout(error)) return `${label}响应超时，请稍后重试。`;
   if ([500, 502, 503].includes(status)) return `${label}服务暂时不可用，请稍后重试。`;
   if (/connection|connect|network|offline|ENOTFOUND|ECONN|网络|连接/i.test(message)) return `无法连接${label}服务，请检查网络后重试。`;
   return `${label}未完成，请稍后重试。`;
@@ -34,7 +44,7 @@ export function createSearch(run, hostModel) {
     const lookup = q.match(/^([A-Za-z][A-Za-z0-9.+#_-]*)(?:\s*(?:处理|工具|技能|开发|管理))?$/u)?.[1];
     const sourceKey = skill => String(skill.skill_url).replace('/blob/', '/tree/').replace(/\/SKILL\.md\/?$/i, '').replace(/\/$/, '');
     const enough = () => new Set(batches.flatMap(batch => batch.skills.map(sourceKey))).size >= limit;
-    let sequence = 0, semanticFailed = false;
+    let sequence = 0, semanticFailed = false, busy = false;
     const retrieve = async (query, kind, threshold, sort = filters.sort_by, ranked = true) => {
       signal?.throwIfAborted();
       const order = sequence++;
@@ -46,6 +56,7 @@ export function createSearch(run, hostModel) {
       } catch (error) {
         signal?.throwIfAborted();
         if (kind === 'vector') semanticFailed = true;
+        if (isBusy(error)) busy = true;
         warnings.push(searchFailure(error, kind));
         return null;
       }
@@ -60,12 +71,13 @@ export function createSearch(run, hostModel) {
         retrieve(lookup, 'keyword', undefined, 'stars', false),
       ]);
     }
-    if (!enough()) {
+    if (!busy && !enough()) {
       const count = await retrieve(q, 'vector', 0.8);
-      if (count !== null && !enough()) await retrieve(q, 'vector', 0.65);
+      if (count !== null && !busy && !enough()) await retrieve(q, 'vector', 0.65);
     }
-    if (!enough() && (!lookup || lookup !== q)) await retrieve(q, 'keyword');
-    if (!enough() && chinese && hostModel && !semanticFailed) {
+    const canFallback = !busy || !lookup && !batches.some(batch => batch.skills.length);
+    if (canFallback && !enough() && (!lookup || lookup !== q)) await retrieve(q, 'keyword');
+    if (!busy && !enough() && chinese && hostModel && !semanticFailed) {
       try {
         const host = await hostModel.capture(execution, args.sessionId);
         const answer = await hostModel.invoke(host, { method: 'chat', max_turns: 1,

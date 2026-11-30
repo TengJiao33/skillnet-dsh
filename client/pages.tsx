@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronDown, FolderGit2, Info, ListChecks, Search, Star } from 'lucide-react'
+import { ChevronDown, ChevronRight, FolderGit2, Info, ListChecks, RefreshCw, Search, SlidersHorizontal, Star } from 'lucide-react'
 import { DialogHeader } from './DialogHeader'
 import { api } from './api'
 import { InjectionDetails, PackageSource } from './InjectionDetails'
@@ -22,7 +22,7 @@ type InstallTarget = { id: string, name: string }
 
 function catalogReadFailure(error: any) {
   const message = String(error?.message || error)
-  if (/\b504\b|Gateway Timeout/i.test(message)) return 'SkillNet 目录服务响应超时（504），请稍后重试。'
+  if (/\b504\b|Gateway Timeout/i.test(message)) return 'SkillNet 目录服务响应超时，请稍后重试。'
   if (/\b502\b|\b503\b|Bad Gateway|Service Unavailable/i.test(message)) return 'SkillNet 目录服务暂时不可用，请稍后重试。'
   if (/timed out|timeout|ETIMEDOUT|ECONNRESET/i.test(message)) return '连接 SkillNet 目录服务超时，请检查网络后重试。'
   return message
@@ -31,11 +31,11 @@ function catalogReadFailure(error: any) {
 function packageReadFailure(error: any) {
   const message = String(error?.message || error)
   const status = message.match(/GitHub API Error \[(\d+)\]/i)?.[1]
-  if (status === '403') return 'GitHub 暂时拒绝读取技能包（403）。请稍后重试；若持续失败，请检查仓库访问权限或 GitHub 请求额度。'
-  if (status === '404') return '技能来源路径或版本不存在（404），请检查仓库中的技能文件。'
+  if (status === '403') return 'GitHub 暂时拒绝读取技能包，请稍后重试；若持续失败，请检查仓库访问权限或请求额度。'
+  if (status === '404') return '技能来源路径或版本不存在，请检查仓库中的技能文件。'
   if (status === '429') return 'GitHub 请求过于频繁，请稍后重试。'
   if (status === '0' || /timed out|timeout/i.test(message)) return '读取技能包超时或连接失败，请检查网络后重试。'
-  if (status) return `读取 GitHub 技能包失败（${status}），请稍后重试。`
+  if (status) return '读取 GitHub 技能包失败，请稍后重试。'
   return message
 }
 
@@ -100,6 +100,7 @@ export function Catalog({ preview, target, clearPreview, onUseSkill, previewOnly
   const [stars, setStars] = useState(0)
   const [threshold, setThreshold] = useState(0.8)
   const [limit, setLimit] = useState(20)
+  const [moreFilters, setMoreFilters] = useState(false)
   const [result, setResult] = useState<any>(() => Date.now() < initialCatalogExpiresAt ? initialCatalog : null)
   const [browseBusy, setBrowseBusy] = useState(false)
   const [browseError, setBrowseError] = useState('')
@@ -164,11 +165,14 @@ export function Catalog({ preview, target, clearPreview, onUseSkill, previewOnly
     try { await work() } catch (error: any) { setError(error.message) }
     finally { acting.current = false; setBusy(false) }
   }
-  async function browse(page = 1, filter = browseCategory) {
+  async function browse(page = 1, filter = browseCategory, refresh = false) {
     const version = ++resultVersion.current
     setBrowseBusy(true); setBrowseError('')
     try {
-      const value = await (!filter && page === 1 ? readInitialCatalog() : api('discover', { page, category: filter }))
+      if (refresh) invalidateInitialCatalog()
+      const value = await (!refresh && !filter && page === 1
+        ? readInitialCatalog()
+        : api('discover', { page, category: filter, ...(refresh ? { refresh: true } : {}) }))
       if (version === resultVersion.current) setResult(value)
     } catch (e: any) { if (version === resultVersion.current) setBrowseError(catalogReadFailure(e)) }
     finally { if (version === resultVersion.current) setBrowseBusy(false) }
@@ -294,22 +298,33 @@ export function Catalog({ preview, target, clearPreview, onUseSkill, previewOnly
         {busy && searchController.current && <button type="button" onClick={() => searchController.current?.abort()}>取消检索</button>}
       </div>
       <div className="dsh-filters-bar" role="group" aria-label="筛选条件">
-        <label className="dsh-filter-item"><span>检索方式</span><Select compact aria-label="检索方式" value={searchMode} onValueChange={value => { setSearchMode(value); if (value !== 'keyword' && sort === 'recent') setSort('stars') }}><option value="auto">智能检索</option><option value="keyword">关键词</option><option value="vector">语义</option></Select></label>
         <label className="dsh-filter-item"><span>分类</span><Select compact aria-label="技能分类" value={category} onValueChange={value => {
           setCategory(value)
           if (!query.trim()) { setBrowseCategory(value); void browse(1, value) }
         }}><option value="">全部</option>{categories.map(item => <option key={item} value={item}>{item}</option>)}</Select></label>
         <label className="dsh-filter-item"><span>排序</span><Select compact aria-label="排序" title={sort === 'stars' ? '按来源仓库星标从高到低排序' : sort === 'recent' ? '按最近更新排序' : '相关性优先，同等匹配优先仓库星标'} value={sort} onValueChange={setSort}><option value="stars">星标</option><option value="relevance">相关度</option>{searchMode === 'keyword' && <option value="recent">最近</option>}</Select></label>
+        {(() => {
+          const activeCount = (searchMode !== 'auto' ? 1 : 0) + (stars > 0 ? 1 : 0) + (limit !== 20 ? 1 : 0) + (searchMode === 'vector' && threshold !== 0.8 ? 1 : 0)
+          return <button type="button" className="dsh-filter-toggle" aria-expanded={moreFilters} onClick={() => setMoreFilters(open => !open)}>
+            <SlidersHorizontal size={13} strokeWidth={1.9} aria-hidden="true" />
+            <span>更多筛选</span>
+            {activeCount > 0 && <em className="dsh-filter-badge">{activeCount}</em>}
+          </button>
+        })()}
+      </div>
+      {moreFilters && <div className="dsh-filters-advanced" role="group" aria-label="更多筛选条件">
+        <label className="dsh-filter-item"><span>检索方式</span><Select compact aria-label="检索方式" value={searchMode} onValueChange={value => { setSearchMode(value); if (value !== 'keyword' && sort === 'recent') setSort('stars') }}><option value="auto">智能检索</option><option value="keyword">关键词</option><option value="vector">语义</option></Select></label>
         <label className="dsh-filter-item dsh-filter-number"><span>最低星标</span><input aria-label="最低星标" type="number" min="0" value={stars} onChange={e => setStars(Number(e.target.value))} /></label>
         <label className="dsh-filter-item"><span>每页</span><Select compact aria-label="每页显示" value={limit} onValueChange={value => setLimit(Number(value))}>{[5, 10, 20, 50].map(n => <option key={n} value={n}>{n}</option>)}</Select></label>
         {searchMode === 'vector' && <label className="dsh-filter-item dsh-filter-number"><span>相似度</span><input aria-label="相似度阈值" type="number" min="0" max="1" step="0.05" value={threshold} onChange={e => setThreshold(Number(e.target.value))} /></label>}
-      </div>
+      </div>}
     </form>
     {browseBusy && !result && <><p role="status">正在读取 SkillNet 技能…</p><div className="dsh-catalog" aria-hidden="true">{Array.from({ length: 6 }, (_, i) => <div className="dsh-card dsh-catalog-placeholder" key={i}><span /><span /><span /></div>)}</div></>}
-    {browseError && <div className="error-banner" role="alert">{browseError} <button disabled={browseBusy} onClick={() => void browse(result?.page || 1)}>重试</button></div>}
+    {browseError && <div className="error-banner" role="alert">{browseError} <button disabled={browseBusy} onClick={() => void browse(result?.page || 1, browseCategory, true)}>重试</button></div>}
     {result?.warnings?.length > 0 && <div className="dsh-search-feedback" role="status"><Info size={16} aria-hidden="true" /><span>{result.warnings.join(' ')}{result.skills.length > 0 && ' 已保留已获取的匹配结果。'}</span></div>}
     {result && <>
-      <div className="dsh-row dsh-catalog-heading"><h2>{result.browse ? '浏览技能' : '搜索结果'}</h2>{result.browse && <span>{browseCategory || '按来源仓库星标排序'}</span>}<span>{Array.isArray(result.candidates) ? `已召回 ${result.candidateCount} 项 · 第 ${result.page} 页 · 当前 ${visible.length} 项` : `${result.mode === 'keyword' ? `第 ${result.page} 页 / ` : ''}${visible.length} 项`}</span>
+      <div className="dsh-row dsh-catalog-heading"><h2>{result.browse ? '浏览技能' : '搜索结果'}</h2>{result.browse && <span>{browseCategory || '按来源仓库星标排序'}</span>}<span>{Array.isArray(result.candidates) ? `找到 ${result.candidateCount} 项，第 ${result.page} 页（当前 ${visible.length} 项）` : `${result.mode === 'keyword' ? `第 ${result.page} 页 / ` : ''}${visible.length} 项`}</span>
+        {result.browse && <button type="button" className="dsh-catalog-refresh" disabled={busy || browseBusy} title="重新获取目录列表" onClick={() => void browse(result.page || 1, browseCategory, true)}><RefreshCw size={13} strokeWidth={1.9} className={browseBusy ? 'dsh-progress-icon' : undefined} aria-hidden="true" /><span>刷新</span></button>}
         {!result.browse && <button disabled={busy || browseBusy} onClick={() => { setQuery(''); setCategory(''); setBrowseCategory(''); void browse(1, '') }}>返回浏览</button>}{(result.mode === 'keyword' || Array.isArray(result.candidates)) && <><button disabled={busy || browseBusy || result.page <= 1} onClick={() => result.browse ? void browse(result.page - 1) : searchPage(result.page - 1)}>上一页</button><button disabled={busy || browseBusy || (Array.isArray(result.candidates) ? result.page * result.limit >= result.candidates.length : !(result.hasMore ?? result.skills.length >= result.limit))} onClick={() => result.browse ? void browse(result.page + 1) : searchPage(result.page + 1)}>下一页</button></>}</div>
       {!result.skills.length && <p role="status">{result.hasMore ? '本页暂无可用技能，可继续查看下一页。' : result.browse ? '暂无可浏览的技能，可输入任务搜索。' : '没有找到匹配的技能，试试调整搜索内容或筛选条件。'}</p>}
       <div className="dsh-catalog">{visible.map((skill: any) => {
@@ -385,9 +400,9 @@ export function Catalog({ preview, target, clearPreview, onUseSkill, previewOnly
         </div>
       </div> : <>
         {injectionDetails && location?.file === 'SKILL.md' ? <PackageSource source={detail.source} file="SKILL.md" line={location.line} /> : <pre>{detail.source}</pre>}
-        <details open={injectionDetails && location?.file !== 'SKILL.md' && Boolean(location) ? true : undefined}><summary>技能包文件</summary>{packageFiles}</details>
+        <details open={injectionDetails && location?.file !== 'SKILL.md' && Boolean(location) ? true : undefined}><summary><ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" /><span>技能包文件</span></summary>{packageFiles}</details>
       </>}
-      {detail.catalog?.evaluation && <details className="dsh-package-assessment"><summary>目录已有评估</summary><div className="dsh-package-assessment-list">{Object.entries(detail.catalog.evaluation).filter(([key]) => evaluationNames[key]).map(([key, value]: [string, any]) => <section key={key}><h3>{evaluationNames[key]} <EvaluationLevel value={value} /></h3><p>{value.reason}</p></section>)}</div></details>}
+      {detail.catalog?.evaluation && <details className="dsh-package-assessment"><summary><ChevronRight size={14} strokeWidth={1.9} className="dsh-disclosure-chevron" aria-hidden="true" /><span>目录已有评估</span></summary><div className="dsh-package-assessment-list">{Object.entries(detail.catalog.evaluation).filter(([key]) => evaluationNames[key]).map(([key, value]: [string, any]) => <section key={key}><h3>{evaluationNames[key]} <EvaluationLevel value={value} /></h3><p>{value.reason}</p></section>)}</div></details>}
       {packageAction === 'view' && installation}
     </section>}
     </PackageDialog>}
