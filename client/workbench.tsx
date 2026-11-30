@@ -11,6 +11,7 @@ import { embeddingSummary, settingsUpdated } from './embeddingPresets'
 import type { EmbeddingSummary } from './embeddingPresets'
 import { Select } from './Select'
 import { useFeatures } from './features'
+import { useHostLocale } from './i18n'
 import { UsageDialog } from './UsageDialog'
 import { ModelChoice, TaskList } from './operations'
 import type { ModelTarget } from './operations'
@@ -19,17 +20,19 @@ import { useInstallationManagement, RemoveInstalledSkill, RemovedInstallations, 
 
 type UseSelection = { kind: 'skill', sourcePath: string, skillId: string, libraryName: string, name: string } |
   { kind: 'route', id: string, names: string[], pickSkill: (id: string) => void } |
-  { kind: 'compose', libraryId: string, ids: string[], names: string[], scenario?: string, sessionId?: string } |
+  { kind: 'compose', libraryId: string, ids: string[], names: string[] } |
   { kind: 'prompt', name: string, source: string }
 type DraftBlock = { actualPath?: string, skillId?: string, preview?: any }
-type SkillAvailability = { status: 'available' | 'unavailable', actualPath?: string, message?: string, modelInvocable: boolean, userInvocable: boolean }
+type SkillAvailability = { status: 'available' | 'unavailable', actualPath?: string, message?: string, modelInvocable: boolean, userInvocable: boolean,
+  loadMode?: 'native' | 'direct', libraryName?: string }
 
-function ConversationDraftDialog({ selection, onClose, onUseSkill, onRouteDraft, onResume }: { selection: UseSelection, onClose: () => void,
-  onUseSkill: (selection: SkillDraft) => void, onRouteDraft: (selection: RouteDraft) => void, onResume: (selection: UseSelection) => void }) {
+function ConversationDraftDialog({ selection, onClose, onUseSkill, onRouteDraft }: { selection: UseSelection, onClose: () => void,
+  onUseSkill: (selection: SkillDraft) => void, onRouteDraft: (selection: RouteDraft) => void }) {
+  useHostLocale()
   const dialog = useRef<HTMLDialogElement>(null)
   const pending = useRef(false)
   const [sessions, setSessions] = useState<any[]>([])
-  const [sessionId, setSessionId] = useState(selection.kind === 'compose' ? selection.sessionId || '' : '')
+  const [sessionId, setSessionId] = useState('')
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -79,7 +82,7 @@ function ConversationDraftDialog({ selection, onClose, onUseSkill, onRouteDraft,
       }
       const value = selection.kind === 'route'
         ? await api('route-draft', { id: selection.id, sessionId, preview: false })
-        : selection.kind === 'compose' ? await api('compose-draft', { libraryId: selection.libraryId, skillIds: selection.ids, scenario: selection.scenario, sessionId })
+        : selection.kind === 'compose' ? await api('compose-draft', { libraryId: selection.libraryId, skillIds: selection.ids, sessionId })
           : await api('skill-draft', { sourcePath: selection.sourcePath, skillId: selection.skillId, sessionId })
       if (!value?.ready) { setBlocked(value); setError(value?.message || '暂时无法添加到目标对话。'); return }
       if (selection.kind !== 'skill') onRouteDraft(value)
@@ -111,11 +114,14 @@ function ConversationDraftDialog({ selection, onClose, onUseSkill, onRouteDraft,
           : <p className="dsh-destination-empty" role="status">请先在 DSH 左侧点击或新建一个对话，然后点右上角「刷新」。</p>}
       </div>
       {selection.kind === 'prompt' ? <label className="dsh-draft-editor">修改说明<textarea value={changes} rows={3} onChange={event => setChanges(event.target.value)} /></label>
-        : <p>{isRoute ? '把原任务和推荐技能追加到已有输入，编辑后由你发送。' : '保留对话中已有的输入，添加技能后可继续编辑再发送。'}</p>}
+        : !(availability?.status === 'available' && availability.loadMode === 'direct' && availability.userInvocable && selection.kind === 'skill') &&
+          <p>{isRoute ? '把原任务和推荐技能追加到已有输入，编辑后由你发送。' : '保留对话中已有的输入，添加技能后可继续编辑再发送。'}</p>}
       {!error && !isRoute && sessionId && <>
         {checkingStatus && <p role="status">正在检查对话可用性…</p>}
         {availabilityError && <p role="alert">{availabilityError}</p>}
-        {availability?.status === 'available' && <p role="status">添加到草稿{availability.userInvocable ? '可用' : '受限'} · 助手直接调用{availability.modelInvocable ? '可用' : '受限'}</p>}
+        {availability?.status === 'available' && (availability.loadMode === 'direct' && availability.userInvocable && selection.kind === 'skill'
+          ? <p role="status">{`保留对话已有输入，将直接从「${availability.libraryName || selection.libraryName}」追加此技能，无需复制到个人库。`}</p>
+          : <p role="status">添加到草稿{availability.userInvocable ? '可用' : '受限'} · 助手直接调用{availability.modelInvocable ? '可用' : '受限'}</p>)}
         {availability?.status === 'unavailable' && <>
           <p role="status">{availability.message || '此技能在目标对话中不可用。'}</p>
           {availability.actualPath && <p className="dsh-path">当前生效路径 <code>{availability.actualPath}</code></p>}
@@ -127,11 +133,6 @@ function ConversationDraftDialog({ selection, onClose, onUseSkill, onRouteDraft,
       {selection.kind === 'skill' && blocked?.preview && <button type="button" onClick={() => {
         const conversation: SkillDraftTarget = { sourcePath: selection.sourcePath, skillId: selection.skillId, libraryName: selection.libraryName, sessionId, sessionTitle: sessions.find(item => item.sessionId === sessionId)?.title || '目标对话' }
         window.dispatchEvent(new CustomEvent('skillnet-preview', { detail: { ...blocked.preview, conversation } }))
-        dialog.current?.close()
-      }}>预览并安装到个人技能库</button>}
-      {selection.kind === 'compose' && blocked?.preview && <button type="button" onClick={() => {
-        window.dispatchEvent(new CustomEvent('skillnet-preview', { detail: { ...blocked.preview, personalOnly: true,
-          afterInstall: () => onResume({ ...selection, sessionId }) } }))
         dialog.current?.close()
       }}>预览并安装到个人技能库</button>}
       <footer className="dsh-row"><button type="button" disabled={busy} onClick={() => dialog.current?.close()}>取消</button><button type="submit" className="primary-button" disabled={!sessionId || loading || busy}>{busy ? '正在添加…' : isRoute || selection.kind === 'prompt' ? '添加到对话草稿' : '添加到对话'}</button></footer>
@@ -446,7 +447,7 @@ export function LibraryWorkbench({ logo, headerActions, active, target, onTarget
         if (pending) void start(pending, 'analyze', { confirmedEmbedding: true })
       }} />}
     {confirmation && <ModelOperationDialog context={confirmation.context} target={target} disabled={Boolean(busy[jobKey(confirmation.context, confirmation.action)] || running[jobKey(confirmation.context, confirmation.action)])} onClose={() => setConfirmation(null)} onConfirm={() => { setConfirmation(null); void start(confirmation.context, confirmation.action) }} />}
-    {useSelection && <ConversationDraftDialog selection={useSelection} onClose={() => setUseSelection(null)} onResume={setUseSelection}
+    {useSelection && <ConversationDraftDialog selection={useSelection} onClose={() => setUseSelection(null)}
       onUseSkill={onUseSkill} onRouteDraft={selection => { onRouteDraft(selection); setMatchingOpen(false) }} />}
     <InstallationManagementDialog management={installations} />
     {active && libraryUsageSummary && usage?.library && <UsageDialog libraryId={usage.library.id.replace(/^local:/, '')}

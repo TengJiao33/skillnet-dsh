@@ -148,7 +148,10 @@ export function createHostModel(ctx) {
   }
   async function use(selection, sessionId, signal) {
     const agent = await agentFor(sessionId, signal);
-    const prompt = '请先通过原生 skill 工具加载以下已选技能，再处理这项任务。选择理由供参考，执行时遵守技能约束。\n' + JSON.stringify(selection, null, 2);
+    const guide = selection.skills.some(skill => skill.loadMode === 'direct')
+      ? '对于 loadMode 为 direct 的技能，直接读取 skillPath 指向的说明文件，path 为资源目录。对于 native 技能，通过原生 skill 工具加载并核对资源目录。'
+      : '请先通过原生 skill 工具加载以下已选技能。';
+    const prompt = guide + '加载后处理这项任务。选择理由供参考，执行时遵守技能约束。\n' + JSON.stringify(selection, null, 2);
     await agent.followup(userMessage(prompt));
     return { sessionId: agent.id, accepted: true };
   }

@@ -176,7 +176,7 @@ test('M8 stages only a resolved skill in a connected independent library and res
   assert.equal(await workspace.previewLocal(args), null);
 });
 
-test('M9 hands off ordered native skill references only after every skill is available', async t => {
+test('M9 preserves order across native and direct skills and blocks a user-disabled source', async t => {
   const f = await evaluationFixture(t, { agentFor: async id => ({ id }) }, ['first', 'second']);
   f.ctx.workingDirectory = { ensure: async () => f.home };
   const args = { libraryId: f.item.id, skillIds: ['second', 'first'], sessionId: 'session', scenario: '按顺序核对' };
@@ -185,8 +185,16 @@ test('M9 hands off ordered native skill references only after every skill is ava
   assert.equal(ready.sessionId, 'session');
   assert.match(ready.prompt, /^\/second \/first\n.*按顺序核对/);
   f.useNative({ get: async name => name === 'first' ? undefined : { name, path: join(f.path, name, 'SKILL.md'), invocation: { userInvocable: true } } });
+  const mixed = await f.workspace.composeDraft(args);
+  const directPath = join(f.path, 'first', 'SKILL.md');
+  assert.equal(mixed.ready, true);
+  assert.equal(mixed.prompt.split('\n')[0], '/second');
+  assert.ok(mixed.prompt.split('\n')[1].includes(directPath));
+  const source = await readFile(directPath, 'utf8');
+  await writeFile(directPath, source.replace('name: first', 'name: first\nuser-invocable: false'));
   const blocked = await f.workspace.composeDraft(args);
   assert.equal(blocked.ready, false);
+  assert.equal(blocked.code, 'native_not_invocable');
   assert.equal(blocked.prompt, undefined);
   await assert.rejects(f.workspace.composeDraft({ ...args, skillIds: ['first', 'first'] }), /不同的技能/);
   await writeFile(join(f.home, 'skillnet', 'settings.json'), JSON.stringify({ features: { m9: false } }));
@@ -351,13 +359,20 @@ test('skill status reports selected package identity and independent invocation 
   } });
   const args = { libraryId: f.item.id, skillId: 'fixture', sessionId: agent.id };
   assert.deepEqual(await f.workspace.skillStatus(args), { status: 'available', sourcePath: f.path, expectedPath: expected,
-    actualPath: expected, effectivePath: expected, modelInvocable: false, userInvocable: true });
+    actualPath: expected, effectivePath: expected, resourceDir: join(f.path, 'fixture'), loadMode: 'native', modelInvocable: false, userInvocable: true });
   entry = { path: join(f.home, 'shadow', 'SKILL.md'), invocation: { modelInvocable: true, userInvocable: true } };
   const mismatch = await f.workspace.skillStatus(args);
-  assert.equal(mismatch.code, 'native_path_mismatch'); assert.equal(mismatch.actualPath, entry.path);
-  assert.equal(mismatch.modelInvocable, false); assert.equal(mismatch.userInvocable, false);
+  assert.equal(mismatch.status, 'available'); assert.equal(mismatch.loadMode, 'direct'); assert.equal(mismatch.actualPath, entry.path);
+  assert.equal(mismatch.effectivePath, expected); assert.equal(mismatch.crossLibrary, true);
+  assert.equal(mismatch.modelInvocable, true); assert.equal(mismatch.userInvocable, true);
   entry = undefined;
-  assert.equal((await f.workspace.skillStatus(args)).code, 'native_missing');
+  const source = await readFile(expected, 'utf8');
+  await writeFile(expected, source.replace('name: fixture', 'name: fixture\nuser-invocable: no'));
+  const modelOnly = await f.workspace.skillStatus(args);
+  assert.equal(modelOnly.status, 'available'); assert.equal(modelOnly.loadMode, 'direct');
+  assert.equal(modelOnly.userInvocable, false); assert.equal(modelOnly.modelInvocable, true);
+  await writeFile(expected, source.replace('name: fixture', 'name: fixture\nuser-invocable: false\ndisable-model-invocation: true'));
+  assert.equal((await f.workspace.skillStatus(args)).code, 'native_not_invocable');
   assert.equal(f.requests.some(request => request.action === 'check'), false);
   await assert.rejects(stat(join(f.home, 'skillnet', 'previews')), { code: 'ENOENT' });
 });
@@ -663,13 +678,13 @@ test('host create needs no independent API and does not send saved model credent
   assert.equal((await f.workspace.getTask(task.id)).status, 'completed');
 });
 
-test('route use verifies effective native path, queues the target dialogue, and rejects stale analysis', async t => {
-  const agent = { id: 'target' }; let queued = 0;
-  const host = { agentFor: async () => agent, use: async selection => { queued++; assert.equal(selection.query, '处理数据'); return { accepted: true }; } };
+test('route use queues the chosen native or direct package and rejects stale analysis', async t => {
+  const agent = { id: 'target' }; const queued = [];
+  const host = { agentFor: async () => agent, use: async selection => { queued.push(selection); assert.equal(selection.query, '处理数据'); return { accepted: true }; } };
   const skills = [];
   const f = await fixture(t, host, skills);
   const path = join(f.path, 'fixture'); await mkdir(path);
-  await writeFile(join(path, 'SKILL.md'), 'fixture');
+  await writeFile(join(path, 'SKILL.md'), '---\nname: fixture\ndescription: Test data.\n---\nRead the input.');
   skills.push({ id: 'fixture', name: 'fixture', path });
   f.ctx.workingDirectory = { ensure: async who => { assert.equal(who, agent); return f.path; } };
   const id = 'skillnet-route-abcd';
@@ -678,17 +693,18 @@ test('route use verifies effective native path, queues the target dialogue, and 
   let effective = false;
   const native = { get: async (_name, options) => { assert.equal(options.scope, agent); return { path: effective ? join(path, 'SKILL.md') : join(f.home, 'shadow/SKILL.md'), invocation: { modelInvocable: true } }; } };
   f.useNative(native);
-  assert.equal((await f.workspace.useRoute({ id, sessionId: 'target' })).accepted, false);
-  assert.equal(queued, 0);
+  assert.equal((await f.workspace.useRoute({ id, sessionId: 'target' })).accepted, true);
+  assert.equal(queued[0].skills[0].loadMode, 'direct');
+  assert.equal(queued[0].skills[0].skillPath, join(path, 'SKILL.md'));
   effective = true;
   assert.equal((await f.workspace.useRoute({ id, sessionId: 'target' })).accepted, true);
-  assert.equal(queued, 1);
+  assert.equal(queued[1].skills[0].loadMode, 'native');
   f.profiles(['pending']);
   await assert.rejects(f.workspace.useRoute({ id, sessionId: 'target' }), /索引缺少部分技能画像/);
   f.profiles([]);
   f.stale();
   await assert.rejects(f.workspace.useRoute({ id, sessionId: 'target' }), /重新建图/);
-  assert.equal(queued, 1);
+  assert.equal(queued.length, 2);
 });
 
 test('route-draft prepares the selected result for the requested dialogue without sending it', async t => {
@@ -703,7 +719,8 @@ test('route-draft prepares the selected result for the requested dialogue withou
   const path = join(sourcePath, 'fixture');
   const expectedPath = join(path, 'SKILL.md');
   const shadowPath = join(f.home, 'project', 'fixture', 'SKILL.md');
-  await mkdir(path, { recursive: true }); await writeFile(expectedPath, 'fixture');
+  const source = '---\nname: fixture\ndescription: Test data.\n---\nRead the input.';
+  await mkdir(path, { recursive: true }); await writeFile(expectedPath, source);
   skills.push({ id: 'fixture', name: 'fixture', path: expectedPath });
   const item = (await f.workspace.connect({ sourcePath })).connection;
   const id = 'skillnet-route-abd0';
@@ -718,13 +735,17 @@ test('route-draft prepares the selected result for the requested dialogue withou
   } });
   await assert.rejects(f.workspace.routeDraft({ id }), /选择要使用的 DSH 对话/);
   const args = { id, sessionId: agent.id };
+  const direct = await f.workspace.routeDraft(args);
+  assert.equal(direct.ready, true);
+  assert.ok(direct.prompt.includes(`直接读取 ${expectedPath}，资源目录 ${path}`));
+  assert.ok(!direct.prompt.includes(shadowPath));
+  await writeFile(expectedPath, source.replace('name: fixture', 'name: fixture\ndisable-model-invocation: true'));
   const blocked = await f.workspace.routeDraft(args);
-  assert.equal(blocked.ready, false); assert.equal(blocked.code, 'native_path_mismatch');
+  assert.equal(blocked.ready, false); assert.equal(blocked.code, 'native_not_invocable');
   assert.equal(blocked.actualPath, shadowPath); assert.equal(blocked.skillId, 'fixture');
   assert.equal(blocked.sourcePath, sourcePath);
-  assert.deepEqual(blocked.preview.origin, { libraryId: item.id, skillId: 'fixture' });
-  const diagnosis = await f.workspace.routeDraft({ ...args, preview: false });
-  assert.equal(diagnosis.code, blocked.code); assert.equal(diagnosis.preview, undefined);
+  assert.equal(blocked.preview, undefined);
+  await writeFile(expectedPath, source);
   nativePath = expectedPath;
   const draft = await f.workspace.routeDraft(args);
   assert.equal(draft.ready, true);
@@ -860,7 +881,9 @@ test('preparing a skill draft checks user invocation and the effective path with
   };
   const skills = []; const f = await fixture(t, host, skills); f.graph(null);
   const sourcePath = join(f.home, 'reports');
-  const path = join(sourcePath, 'fixture'); await mkdir(path, { recursive: true }); await writeFile(join(path, 'SKILL.md'), 'fixture');
+  const path = join(sourcePath, 'fixture');
+  const source = '---\nname: fixture\ndescription: Test data.\n---\nRead the input.';
+  await mkdir(path, { recursive: true }); await writeFile(join(path, 'SKILL.md'), source);
   skills.push({ id: 'fixture', name: 'fixture', path: join(path, 'SKILL.md'), source: 'fixture' });
   const reports = (await f.workspace.connect({ sourcePath })).connection;
   f.ctx.workingDirectory = { ensure: async scope => { assert.equal(scope, agent); return f.path } };
@@ -879,20 +902,19 @@ test('preparing a skill draft checks user invocation and the effective path with
   assert.deepEqual(prepared.skill, { name: 'fixture', path: join(path, 'SKILL.md'), userInvocable: true, modelInvocable: false });
   assert.equal(Object.hasOwn(prepared, 'query'), false);
   assert.equal((await f.workspace.useSkill({ ...args, query: '' })).reference, '/fixture ');
-  for (const state of ['shadowed', 'disabled']) {
-    effective = state !== 'shadowed'; callable = state !== 'disabled';
-    const result = await f.workspace.useSkill(args);
-    assert.equal(result.ready, false);
-    if (state === 'shadowed') {
-      assert.equal(result.code, 'native_path_mismatch');
-      assert.equal(result.preview.path, path);
-      assert.deepEqual(result.preview.origin, { libraryId: reports.id, skillId: 'fixture' });
-      assert.equal((await f.workspace.useSkill({ ...args, preview: false })).preview, undefined);
-    } else {
-      assert.equal(result.code, 'native_not_invocable');
-      assert.equal(result.preview, undefined);
-    }
-  }
+  effective = false;
+  const direct = await f.workspace.useSkill(args);
+  assert.equal(direct.ready, true); assert.equal(direct.loadMode, 'direct'); assert.equal(direct.crossLibrary, true);
+  assert.ok(direct.reference.includes(join(path, 'SKILL.md'))); assert.ok(direct.reference.includes(`资源目录：${path}`));
+  const quick = (await f.workspace.quickSkills({}, new AbortController().signal)).find(candidate => candidate.libraryId === reports.id);
+  assert.equal((await f.workspace.useSkill({ libraryId: quick.libraryId, skillId: quick.id, sessionId: agent.id, preview: false })).reference, direct.reference);
+  const nativeOnly = await f.workspace.useSkill({ ...args, allowCrossLibrary: false });
+  assert.equal(nativeOnly.code, 'native_path_mismatch');
+  assert.deepEqual(nativeOnly.preview.origin, { libraryId: reports.id, skillId: 'fixture' });
+  await writeFile(join(path, 'SKILL.md'), source.replace('name: fixture', 'name: fixture\nuser-invocable: false'));
+  assert.equal((await f.workspace.useSkill(args)).code, 'native_not_invocable');
+  effective = true; callable = false;
+  assert.equal((await f.workspace.useSkill(args)).code, 'native_not_invocable');
   assert.equal(sent.length, 0);
   await assert.rejects(f.workspace.useSkill({ ...args, skillId: '../outside' }), /不在当前库/);
   await assert.rejects(f.workspace.useSkill({ ...args, sourcePath: f.home }), /连接/);

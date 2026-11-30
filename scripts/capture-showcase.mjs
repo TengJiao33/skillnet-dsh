@@ -30,7 +30,7 @@ if (process.argv.includes('--showcase')) {
     [2, 'm7-discover', 'discover', ['light']],
     [2, 'm7-markdown', 'package', ['light']],
     [2, 'm7-diff', 'diff', ['light', 'dark']],
-    [3, 'm8-blocked', 'route', ['dark']],
+    [3, 'm8-loaded', 'route', ['dark']],
     [3, 'm11-usage', 'usage', ['light', 'dark']],
     [1, 'm3-create', 'create', ['light']],
     [1, 'm4-settings', 'settings', ['light']],

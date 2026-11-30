@@ -194,6 +194,15 @@ test('M8 accepts the native settled tool block, displays route states, and falls
     if (status === 'blocked') assert.match(html, /安装到个人库/);
     if (status === 'recommended') assert.match(html, /继续执行/);
   }
+  const library = { id: 'reports', name: '报表分析' };
+  const direct = { status: 'loaded', library, skills: [{ skill_id: 'demo', name: 'demo', reason: '核对报表口径。', libraryId: library.id }],
+    loaded: [{ skillId: 'demo', library, loadMode: 'direct' }] };
+  const render = value => renderToStaticMarkup(createElement(ChatToolView, { ...props, block: block(value) }));
+  assert.match(render(direct), /已加载 1 项技能[\s\S]*<strong>demo<\/strong>[\s\S]*<small>核对报表口径。<\/small>/);
+  assert.doesNotMatch(render(direct), /跨库直载|安装到个人库/);
+  assert.match(render({ ...direct, library: null, libraryScope: 'combine', libraries: [library] }), /<strong>demo<\/strong><span class="dsh-skillnet-tool-lib">报表分析<\/span>/);
+  const spilled = { ...block(direct), meta: { skillnetRoute: direct }, content: [{ type: 'text', text: 'Long tool output saved to file.' }] };
+  assert.match(renderToStaticMarkup(createElement(ChatToolView, { ...props, block: spilled })), /已加载 1 项技能[\s\S]*<small>核对报表口径。<\/small>/);
   const invalid = renderToStaticMarkup(createElement(ChatToolView, { ...props, block: block({ nonsense: true }) }));
   assert.match(invalid, /无法读取结果/);
   assert.match(invalid, /查看原始数据/);

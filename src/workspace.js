@@ -1,5 +1,5 @@
 import { mkdir, readFile, readdir, realpath, rename, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { createTaskStore } from './task-store.js';
 import { createAnalysisConversation } from './analysis-conversation.js';
@@ -9,6 +9,7 @@ import { managedLibraryInfo } from './library.js';
 import { exploreLibraries } from './federated-route.js';
 import { readFeatures } from './features.js';
 import { createUsageStore, unusedSince } from './usage-store.js';
+import { readDirectSkillPackage, resolveSkillSource } from './cross-library.js';
 
 const secrets = ['api_key', 'embedding_api_key', 'explorer_api_key', 'github_token'];
 const fields = ['base_url', 'model', 'embedding_base_url', 'embedding_model', 'explorer_base_url', 'explorer_model', 'json_mode', 'skillnet_api_url', 'github_mirror'];
@@ -20,6 +21,9 @@ const credential = key => `DSH_SKILLNET_${key.toUpperCase()}`;
 const same = (a, b) => Boolean(a && b) && (process.platform === 'win32' ? resolve(a).toLowerCase() === resolve(b).toLowerCase() : resolve(a) === resolve(b));
 const libraryNameKey = name => name.trim().normalize('NFC').toLowerCase();
 const librarySummary = ({ id, name }) => ({ id, name });
+const directLoadCodes = new Set(['native_missing', 'native_path_mismatch', 'installed_copy_unverified', 'installed_copy_stale']);
+const pickOrigin = (skill, items) => skill.library ? items.find(item => item.id === skill.library.id) : items[0];
+const directReference = (name, effectivePath, resourceDir) => `${name}（直接读取 ${effectivePath}，资源目录 ${resourceDir}）`;
 const vectorRouteIssue = data => {
   if (!data?.graph || data.analysisError) return '请先配置向量模型并建图，再运行向量路由。';
   if (data.graph.embedding_model === '') return '当前图谱不含向量索引，请更新图谱后重试。';
@@ -30,13 +34,14 @@ const vectorRouteIssue = data => {
 const loadingMessages = {
   scope_unavailable: '无法核验当前对话的技能作用域。',
   native_missing: '当前对话中找不到此技能的原生定义。',
-  native_not_invocable: '当前对话的原生定义不允许这种调用。',
+  native_not_invocable: '此技能不允许这种调用。',
   native_path_mismatch: '当前对话命中的原生定义指向其他路径。',
   installed_copy_unverified: '个人库同名技能未绑定到此次所选的来源。',
   installed_copy_stale: '已安装副本与所选来源包版本不一致。',
   native_check_failed: '未能核验当前对话的原生定义。',
   native_load_failed: '原生技能工具未成功返回完整指令。',
   native_loaded_path_mismatch: '原生工具返回的资源目录与核验通过的包不一致。',
+  source_unreadable: '无法读取所选技能包的 SKILL.md 文件，或文件超过大小限制。',
 };
 const text = (value, name, limit = 100_000) => {
   if (typeof value !== 'string' || !value.trim() || value.length > limit) throw new Error(`${name}不能为空或超过长度限制。`);
@@ -767,21 +772,40 @@ export function createWorkspace(ctx, run, library, hostModel) {
     }
     return { item, current };
   }
-  async function skillSourcePath(item, skill) {
+  function skillCandidatePath(item, skill) {
     const source = skill.path || join(item.sourcePath, skill.id);
-    const expected = await realpath(basename(source) === 'SKILL.md' ? source : join(source, 'SKILL.md'));
-    const rel = relative(item.sourcePath, expected);
-    if (!rel || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel)) {
-      throw new Error('技能路径不在当前库中。');
-    }
-    return expected;
+    return basename(source) === 'SKILL.md' ? source : join(source, 'SKILL.md');
   }
-  async function localSkillPackage(args, signal) {
+  async function skillSourcePath(item, skill) {
+    return resolveSkillSource(item.sourcePath, skillCandidatePath(item, skill));
+  }
+  async function localSkill(args, signal) {
     const item = await selected(args);
     const data = await configured({ action: 'local-library', sourcePath: item.sourcePath, indexPath: item.indexPath }, signal);
     const skill = data.source.skills.find(value => value.id === args.skillId);
     if (!skill) throw new Error('这个技能已不在当前库中，请刷新技能库。');
+    return { item, skill };
+  }
+  async function localSkillPackage(args, signal) {
+    const { item, skill } = await localSkill(args, signal);
     return { item, skill, expected: await skillSourcePath(item, skill) };
+  }
+  async function resolveDraftSkill({ item, skill, cwd, agent, signal, invocation, includeContent = false, allowCrossLibrary = true }) {
+    signal?.throwIfAborted();
+    const candidate = skillCandidatePath(item, skill);
+    const expectedPath = await resolveSkillSource(item.sourcePath, candidate).catch(() => null);
+    signal?.throwIfAborted();
+    if (!expectedPath) return { ready: false, code: 'source_unreadable', expectedPath: candidate };
+    const { entry, effectivePath, code } = await library.resolveRouteSkill({ libraryId: item.id, skillId: skill.id, name: skill.name,
+      expectedPath, cwd, scope: agent, signal, invocation });
+    const lookup = { expectedPath, entry };
+    if (code === null) return { ...lookup, ready: true, loadMode: 'native', name: entry.name || skill.name,
+      effectivePath, resourceDir: dirname(effectivePath) };
+    if (!allowCrossLibrary || !directLoadCodes.has(code)) return { ...lookup, ready: false, code };
+    const { code: sourceError, ...direct } = await readDirectSkillPackage({ expectedPath: candidate, libraryRoot: item.sourcePath,
+      skillName: skill.name, libraryName: item.name, invocation, signal, includeContent });
+    if (sourceError) return { ...lookup, ready: false, code: sourceError };
+    return { ...lookup, ...direct, ready: true, name: skill.name };
   }
   async function skillValidation(args, signal) {
     if (!(await readFeatures(library.home)).profileScenariosAndValidation) return null;
@@ -889,27 +913,34 @@ export function createWorkspace(ctx, run, library, hostModel) {
     for (const id of ids) {
       const skill = current.source.skills.find(value => value.id === id);
       if (!skill) throw new Error('技能列表已更新，请重新选择。');
-      const expected = await skillSourcePath(item, skill);
-      const { code, entry } = await library.resolveRouteSkill({ libraryId: item.id, skillId: id,
-        name: skill.name, expectedPath: expected, cwd, scope: agent, signal, invocation: 'userInvocable' });
-      if (code) {
-        const preview = await installPreview(item, skill, expected, code, signal);
-        return { ready: false, message: `技能「${skill.name}」：${loadingMessages[code] || loadingMessages.native_check_failed}`,
-          ...(entry?.path && { actualPath: entry.path }), ...(preview && { preview }) };
+      const resolved = await resolveDraftSkill({ item, skill, cwd, agent, signal, invocation: 'userInvocable' });
+      if (!resolved.ready) {
+        const { code, entry } = resolved;
+        return { ready: false, code, message: `技能「${skill.name}」：${loadingMessages[code] || loadingMessages.native_check_failed}`,
+          ...(entry?.path && { actualPath: entry.path }) };
       }
-      references.push('/' + (entry.name || skill.name));
+      references.push(resolved);
     }
     signal?.throwIfAborted();
     const scenario = typeof args.scenario === 'string' ? args.scenario.trim().slice(0, 1000) : '';
+    const hasDirect = references.some(reference => reference.loadMode === 'direct');
+    // Native slash references start at the beginning of a line so DSH can recognize them.
+    const lines = hasDirect ? references.map(({ name, loadMode, effectivePath, resourceDir }) => loadMode === 'native'
+      ? '/' + name : '- ' + directReference(name, effectivePath, resourceDir)) : [references.map(({ name }) => '/' + name).join(' ')];
+    const guide = hasDirect ? '请直接读取标注了路径的技能说明，再按上述顺序使用这些技能。' : '请按上述顺序使用这些技能。';
     return { ready: true, sessionId: agent.id, usage: ids.map(id => usagePick(item, current.source.skills.find(skill => skill.id === id))),
-      prompt: [references.join(' '),
-      scenario ? `请按上述顺序使用这些技能。衔接场景：${scenario}` : '请按上述顺序使用这些技能。'].join('\n') };
+      prompt: [...lines, guide + (scenario ? `衔接场景：${scenario}` : '')].join('\n') };
+  }
+  async function routePick(item, skill, local) {
+    // Keep the selection visible if its source disappeared or failed containment before preflight.
+    const path = await skillSourcePath(item, local).catch(() => skillCandidatePath(item, local));
+    return { ...skill, name: local.name, path: dirname(path) };
   }
   async function routePicks(item, current, picks) {
-    return Promise.all(picks.map(async skill => {
+    return Promise.all(picks.map(skill => {
       const local = current.source.skills.find(value => value.id === skill.skill_id);
       if (!local) throw new Error('路由结果已过期，请重新运行。');
-      return { ...skill, name: local.name, path: dirname(await skillSourcePath(item, local)) };
+      return routePick(item, skill, local);
     }));
   }
   function currentUserMessage(agent) {
@@ -954,48 +985,55 @@ export function createWorkspace(ctx, run, library, hostModel) {
   function loadResult(status, loadStage, loaded = [], blocked = [], unattemptedSkillIds = []) {
     return { status, loadStage, loaded, loadedSkillIds: loaded.map(skill => skill.skillId), blocked, unattemptedSkillIds };
   }
-  async function loadRouteSkills(item, picks, agent, signal) {
+  async function loadRouteSkills(items, picks, agent, signal) {
     let cwd;
     try { cwd = await ctx.workingDirectory.ensure(agent, signal); }
     catch {
       signal.throwIfAborted();
       return loadResult('blocked', 'preflight', [], picks.map(skill => routeLoadIssue(skill, 'scope_unavailable')));
     }
-    const verified = [], blocked = [];
+    const planned = [], blocked = [];
     for (const skill of picks) {
       signal.throwIfAborted();
       try {
-        const definition = await library.resolveRouteSkill({ libraryId: skill.library?.id ?? item.id, skillId: skill.skill_id, name: skill.name,
-          expectedPath: join(skill.path, 'SKILL.md'), cwd, scope: agent, signal, invocation: 'modelInvocable' });
-        if (definition.code) blocked.push(routeLoadIssue(skill, definition.code, definition.entry?.path));
-        else verified.push({ skill, effectivePath: definition.effectivePath });
+        const item = pickOrigin(skill, items);
+        if (!item) throw new Error('Skill source library is unavailable.');
+        const resolved = await resolveDraftSkill({ item, skill: { ...skill, id: skill.skill_id }, cwd, agent, signal,
+          invocation: 'modelInvocable', includeContent: true });
+        if (!resolved.ready) blocked.push(routeLoadIssue(skill, resolved.code, resolved.entry?.path));
+        else planned.push({ skill, item, resolved });
       } catch {
         signal.throwIfAborted();
         blocked.push(routeLoadIssue(skill, 'native_check_failed'));
       }
     }
-    if (blocked.length) return loadResult('blocked', 'preflight', [], blocked, verified.map(({ skill }) => skill.skill_id));
+    if (blocked.length) return loadResult('blocked', 'preflight', [], blocked, planned.map(({ skill }) => skill.skill_id));
     const loaded = [];
-    for (const { skill, effectivePath } of verified) {
+    for (const { skill, item, resolved } of planned) {
       signal.throwIfAborted();
+      const { effectivePath, resourceDir, loadMode, name } = resolved;
+      const metadata = { skillId: skill.skill_id, name: skill.name, effectivePath, resourceDir, loadMode, library: librarySummary(item) };
+      if (loadMode === 'direct') {
+        loaded.push({ ...metadata, content: resolved.content });
+        continue;
+      }
       let reply;
       try {
-        const batch = await ctx.tools.execute({ calls: [{ type: 'tool-call', id: randomUUID(), name: 'skill', arguments: JSON.stringify({ name: skill.name }) }], agent, signal });
+        const batch = await ctx.tools.execute({ calls: [{ type: 'tool-call', id: randomUUID(), name: 'skill', arguments: JSON.stringify({ name }) }], agent, signal });
         reply = batch.results[0]?.result;
       } catch { signal.throwIfAborted(); }
       signal.throwIfAborted();
       let code;
-      if (!reply || reply.isError || reply.value?.name !== skill.name || !reply.value.content || !reply.content?.length) code = 'native_load_failed';
+      if (!reply || reply.isError || reply.value?.name !== name || !reply.value.content || !reply.content?.length) code = 'native_load_failed';
       const base = reply?.value?.resourceBase;
       const actualPath = base?.kind === 'directory' && typeof base.path === 'string' ? base.path : undefined;
-      if (!code && base?.kind === 'directory' && !same(actualPath, dirname(effectivePath))) code = 'native_loaded_path_mismatch';
+      if (!code && !same(actualPath, resourceDir)) code = 'native_loaded_path_mismatch';
       if (code) {
         const unattempted = picks.slice(loaded.length + 1).map(value => value.skill_id);
         return loadResult(loaded.length ? 'partial' : 'blocked', 'invocation', loaded,
           [routeLoadIssue(skill, code, actualPath ? join(actualPath, 'SKILL.md') : undefined)], unattempted);
       }
-      loaded.push({ skillId: skill.skill_id, name: skill.name, effectivePath, content: reply.content,
-        ...(skill.library && { library: skill.library }) });
+      loaded.push({ ...metadata, content: reply.content });
     }
     return loadResult('loaded', 'invocation', loaded);
   }
@@ -1003,8 +1041,8 @@ export function createWorkspace(ctx, run, library, hostModel) {
     const next = {
       no_match: '未找到适合的技能。继续处理原任务，无需自动安装或重复路由。',
       recommended: '名单已选定。直接向用户交付名单和理由，本轮不要再调用路由。用户在新消息要求执行时，可继续使用本次选择。',
-      loaded: '技能指令已加载。用这些指令继续执行原任务，本轮不要再为相同范围路由。',
-      blocked: '简要说明选中的技能、哪些未能加载以及原因。若未安装，请用户在工作台安装所缺技能，再在本对话说「继续」。本轮不要再路由。无需展示内部编号或路径。',
+      loaded: '技能指令已加载。请按指令与对应资源目录执行原任务，无需再次调用原生 skill 工具或为相同范围路由。',
+      blocked: '简要说明选中的技能、哪些未能加载以及原因。仅在可以安装时提示安装。本轮不要再路由。无需展示内部编号或路径。',
       partial: '简要说明哪些技能已加载、哪些还需要处理，再请用户在本对话说「继续」。本轮不要再路由。无需展示内部编号或路径。',
     }[loading.status];
     return { library: item ? librarySummary(item) : null, query: request.query, retrievalMode: request.retrievalMode,
@@ -1016,14 +1054,17 @@ export function createWorkspace(ctx, run, library, hostModel) {
         return { ...skill, libraryId: source?.id, libraryName: source?.name, sourcePath: skill.path };
       }), ...(usage !== undefined && { usage }), ...loading, next };
   }
-  async function packageVersions(skills, signal) {
-    return Promise.all(skills.map(skill => library.sourcePackageVersion(join(skill.path, 'SKILL.md'), signal)));
+  async function packageVersions(items, skills, signal) {
+    return Promise.all(skills.map(async skill => {
+      const path = await skillSourcePath(pickOrigin(skill, items), skill);
+      return library.sourcePackageVersion(path, signal);
+    }));
   }
   async function rememberRoute(agent, signal, messageId, items, response) {
     recentRoutes.delete(agent);
     if (!messageId || !['recommended', 'blocked', 'partial'].includes(response.status)) return response;
     let versions;
-    try { versions = await packageVersions(response.skills, signal); }
+    try { versions = await packageVersions(items, response.skills, signal); }
     catch {
       signal.throwIfAborted();
       return { ...response, next: response.next + ' 无法保留来源包版本，使用这些技能前需要重新路由。' };
@@ -1098,13 +1139,12 @@ export function createWorkspace(ctx, run, library, hostModel) {
       }
       const current = picked.get(item.id).skills.find(value => value.id === skill.id);
       if (!current || current.source !== skill.source) throw new Error('已选技能源码已改变，请重新路由。');
-      const path = dirname(await skillSourcePath(item, current));
-      picks.push({ skill_id: current.id, name: current.name, path, reason, library: librarySummary(item) });
+      picks.push(await routePick(item, { skill_id: current.id, reason, library: librarySummary(item) }, current));
     }
     const request = { query, retrievalMode: 'model', libraryScope: 'combine', libraries: items.map(librarySummary) };
     signal.throwIfAborted();
     const loading = !picks.length ? loadResult('no_match', null) : args.loadSkills === false
-      ? loadResult('recommended', null) : await loadRouteSkills(null, picks, agent, signal);
+      ? loadResult('recommended', null) : await loadRouteSkills(items, picks, agent, signal);
     return finishRoute(agent, signal, message?.id, items, routeResponse(null, request, picks, undefined, loading), cache, [key]);
   }
   async function routeConversation(args, execution) {
@@ -1146,7 +1186,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
       let loading;
       if (!picks.length) loading = loadResult('no_match', null);
       else if (args.loadSkills === false) loading = loadResult('recommended', null);
-      else loading = await loadRouteSkills(item, picks, agent, signal);
+      else loading = await loadRouteSkills([item], picks, agent, signal);
       const context = choice ? { ...request, libraryScope: 'auto', libraryReason: choice.reason } : request;
       return finishRoute(agent, signal, message?.id, [item], routeResponse(item, context, picks, result.usage, loading), cache, choice ? [key, 'auto'] : [key]);
     });
@@ -1173,7 +1213,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
           const { item, data } = current.get(id);
           picks.push(...await routePicks(item, data, [skill]));
         }
-        versions = await packageVersions(picks, signal);
+        versions = await packageVersions([...current.values()].map(({ item }) => item), picks, signal);
       } catch (error) {
         signal.throwIfAborted();
         recentRoutes.delete(agent);
@@ -1183,7 +1223,7 @@ export function createWorkspace(ctx, run, library, hostModel) {
         recentRoutes.delete(agent);
         throw new Error('上次选择的技能包已变化，请重新路由。');
       }
-      const loading = await loadRouteSkills(pending.library, picks, agent, signal);
+      const loading = await loadRouteSkills([...current.values()].map(({ item }) => item), picks, agent, signal);
       const result = routeResponse(pending.library, pending, picks, undefined, loading);
       if (loading.loaded.length) await recordUsage('route_loaded', loading.loaded.map(skill => usagePick(pending.library, skill)));
       if (loading.status === 'loaded') { recentRoutes.delete(agent); return result; }
@@ -1199,9 +1239,12 @@ export function createWorkspace(ctx, run, library, hostModel) {
     if (typeof args.sessionId !== 'string' || !args.sessionId.trim()) throw new Error('请先选择要使用的 DSH 对话。');
     const handoff = await prepareRouteHandoff(args, signal);
     if (!handoff.ready) return handoff;
-    const references = handoff.skills.map(skill => `- ${skill.name}（生效目录 ${skill.path}）`);
+    const hasDirect = handoff.skills.some(skill => skill.loadMode === 'direct');
+    const references = handoff.skills.map(skill => '- ' + (skill.loadMode === 'direct'
+      ? directReference(skill.name, skill.skillPath, skill.path) : `${skill.name}（生效目录 ${skill.path}）`));
     const prompt = [
-      `请先加载工作台从「${handoff.libraryName}」为下列任务选出的技能，核对各技能的生效目录，再继续任务。`,
+      hasDirect ? `请使用工作台从「${handoff.libraryName}」选出的技能。直接读取标注了说明文件和资源目录的技能，通过原生 skill 工具加载其余技能，再继续任务。`
+        : `请先加载工作台从「${handoff.libraryName}」为下列任务选出的技能，核对各技能的生效目录，再继续任务。`,
       ...references,
       '',
       handoff.query,
@@ -1213,47 +1256,40 @@ export function createWorkspace(ctx, run, library, hostModel) {
     return library.prepareLocal(dirname(expected), signal, { libraryId: item.id, skillId: local.id });
   }
   async function skillInConversation(args, signal) {
-    const { item, skill, expected } = await localSkillPackage(args, signal);
+    const { item, skill } = await localSkill(args, signal);
     const agent = await hostModel.agentFor(args.sessionId, signal);
     const cwd = await ctx.workingDirectory.ensure(agent, signal);
-    return { item, skill, agent, cwd, expected };
+    return { item, skill, agent, cwd, signal };
   }
   async function skillStatus(args, signal) {
-    const { item, skill, agent, cwd, expected } = await skillInConversation(args, signal);
-    const lookup = { libraryId: item.id, skillId: skill.id, name: skill.name, expectedPath: expected, cwd, scope: agent, signal };
-    let definition = await library.resolveRouteSkill({ ...lookup, invocation: 'modelInvocable' });
-    if (definition.code === 'native_not_invocable' && definition.entry?.invocation?.userInvocable) {
-      definition = await library.resolveRouteSkill({ ...lookup, invocation: 'userInvocable' });
-    }
-    const { entry, effectivePath, code } = definition;
+    const lookup = await skillInConversation(args, signal);
+    const user = await resolveDraftSkill({ ...lookup, invocation: 'userInvocable' });
+    const model = await resolveDraftSkill({ ...lookup, invocation: 'modelInvocable' });
+    const { ready, entry, expectedPath, effectivePath, resourceDir, loadMode, code } = user.ready ? user : model;
     signal?.throwIfAborted();
-    return { status: code ? 'unavailable' : 'available', sourcePath: item.sourcePath, expectedPath: expected,
-      modelInvocable: !code && entry.invocation?.modelInvocable === true,
-      userInvocable: !code && entry.invocation?.userInvocable === true,
+    return { status: ready ? 'available' : 'unavailable', sourcePath: lookup.item.sourcePath, expectedPath,
+      modelInvocable: model.ready, userInvocable: user.ready,
       ...(entry?.path ? { actualPath: entry.path } : {}), ...(effectivePath ? { effectivePath } : {}),
+      ...(ready && { loadMode, resourceDir }), ...(loadMode === 'direct' && { crossLibrary: true, libraryName: lookup.item.name }),
       ...(code ? { code, message: loadingMessages[code] || loadingMessages.native_check_failed } : {}) };
   }
   async function useSkill(args, signal) {
-    const { item, skill, agent, cwd, expected } = await skillInConversation(args, signal);
-    const { entry, effectivePath, code } = await library.resolveRouteSkill({ libraryId: item.id, skillId: skill.id, name: skill.name,
-      expectedPath: expected, cwd, scope: agent, signal, invocation: 'userInvocable' });
-    if (code) {
-      if (args.allowCrossLibrary === true && ['native_missing', 'native_path_mismatch', 'installed_copy_unverified', 'installed_copy_stale'].includes(code)) {
-        signal?.throwIfAborted();
-        return {
-          ready: true, crossLibrary: true, sessionId: agent.id,
-          reference: `请读取并使用本地技能「${skill.name}」（${expected}）：`,
-          usage: [usagePick(item, skill)],
-          skill: { name: skill.name, path: expected, userInvocable: true, modelInvocable: false },
-        };
-      }
-      const preview = args.preview === false ? undefined : await installPreview(item, skill, expected, code, signal);
+    const lookup = await skillInConversation(args, signal);
+    const { item, skill, agent } = lookup;
+    const { ready, entry, expectedPath, effectivePath, resourceDir, name, loadMode, policy, code } = await resolveDraftSkill({
+      ...lookup, invocation: 'userInvocable', allowCrossLibrary: args.allowCrossLibrary !== false,
+    });
+    if (!ready) {
+      const preview = args.preview === false ? undefined : await installPreview(item, skill, expectedPath, code, signal);
       return { ready: false, code, message: loadingMessages[code] || loadingMessages.native_check_failed,
         ...(entry?.path ? { actualPath: entry.path } : {}), ...(preview ? { preview } : {}) };
     }
     signal?.throwIfAborted();
-    return { ready: true, sessionId: agent.id, reference: `/${entry.name || skill.name} `, usage: [usagePick(item, skill)],
-      skill: { name: skill.name, path: effectivePath, userInvocable: true, modelInvocable: entry.invocation?.modelInvocable === true } };
+    const direct = loadMode === 'direct';
+    const reference = direct ? `请直接读取并使用「${item.name}」技能库中的本地技能「${name}」（说明文件：${effectivePath}，资源目录：${resourceDir}）：` : `/${name} `;
+    return { ready: true, sessionId: agent.id, reference, loadMode, ...(direct && { crossLibrary: true }), usage: [usagePick(item, skill)],
+      skill: { name: skill.name, path: effectivePath, userInvocable: true,
+        modelInvocable: direct && !entry ? policy.modelInvocable : (!direct || policy.modelInvocable) && entry.invocation?.modelInvocable === true } };
   }
   async function prepareRouteHandoff(args, signal) {
     const task = await getTask(args.id);
@@ -1265,16 +1301,15 @@ export function createWorkspace(ctx, run, library, hostModel) {
     for (const skill of task.result.skills) {
       const local = current.source.skills.find(item => item.id === skill.skill_id);
       if (!local) throw new Error('路由结果已过期，请重新运行。');
-      const expected = await skillSourcePath(item, local);
-      const { entry, effectivePath, code } = await library.resolveRouteSkill({ libraryId: item.id, skillId: local.id, name: local.name,
-        expectedPath: expected, cwd, scope: agent, signal, invocation: 'modelInvocable' });
-      if (code) {
-        const preview = args.preview === false ? undefined : await installPreview(item, local, expected, code, signal);
+      const { ready, entry, effectivePath, resourceDir, loadMode, code } = await resolveDraftSkill({
+        item, skill: local, cwd, agent, signal, invocation: 'modelInvocable',
+      });
+      if (!ready) {
         return { ready: false, code, skillId: local.id, sourcePath: item.sourcePath,
           message: `技能「${local.name}」：${loadingMessages[code] || loadingMessages.native_check_failed}`,
-          ...(entry?.path ? { actualPath: entry.path } : {}), ...(preview ? { preview } : {}) };
+          ...(entry?.path ? { actualPath: entry.path } : {}) };
       }
-      skills.push({ ...skill, name: local.name, path: dirname(effectivePath) });
+      skills.push({ ...skill, name: local.name, path: resourceDir, loadMode, skillPath: effectivePath });
     }
     signal?.throwIfAborted();
     return { ready: true, sessionId: agent.id, libraryId: item.id, libraryName: item.name, query: task.query, skills };

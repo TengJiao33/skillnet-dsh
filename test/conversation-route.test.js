@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm, rmdir, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { apply } from '../src/index.js';
 import { createLibrary } from '../src/library.js';
@@ -25,16 +25,16 @@ async function fixture(t) {
   const messages = [{ id: 'request', role: 'user', source: { kind: 'user' } }];
   let mode = 'ok', nativeMode = 'ok', selected = ['csv-summary', 'csv-check'], graph = null, pendingProfiles = [];
   let fields = {};
-  let selectLibraries;
+  let selectLibraries, nativeOverride;
   const sources = new Map([[path, skills]]);
   const localSkill = name => [...sources.values()].flat().find(skill => skill.name === name);
-  async function connect(name, names) {
+  async function connect(name, names, policy = '') {
     const sourcePath = join(home, name);
     const entries = [];
     for (const skillName of names) {
       const folder = join(sourcePath, skillName);
       const path = join(folder, 'SKILL.md');
-      const source = '# ' + skillName;
+      const source = `---\nname: ${skillName}\ndescription: Skill for the task.\n${policy}---\n# ${skillName} from ${name}\nRead the references before completing the task.\n`;
       await mkdir(folder, { recursive: true });
       await writeFile(path, source);
       entries.push({ id: skillName, name: skillName, path, source, description: skillName });
@@ -72,6 +72,7 @@ async function fixture(t) {
   const run = async (request, signal, invoke) => {
     requests.push(request);
     if (request.action === 'settings') return { fields };
+    if (request.action === 'check') return { name: basename(request.path), metadata: {}, validation: { valid: true } };
     const entries = sources.get(request.sourcePath) || skills;
     if (request.action === 'local-library') return { source: { skills: entries }, graph, pendingProfiles, analysisError: null, changedSkills: 0, addedSkills: 0, removedSkills: 0 };
     assert.equal(request.action, 'route'); assert.deepEqual(request._host_model, selection);
@@ -81,8 +82,9 @@ async function fixture(t) {
     return result;
   };
   const native = { get: async (name, options) => {
-    assert.equal(options.scope, agent); assert.equal(options.cwd, home);
+    if (options.scope || !nativeOverride) { assert.equal(options.scope, agent); assert.equal(options.cwd, home); }
     lookups.push(name);
+    if (nativeOverride) return nativeOverride(name);
     if (nativeMode === 'missing' || nativeMode === 'mixed' && name === 'csv-summary') return null;
     if (nativeMode === 'error') throw new Error('Internal lookup details');
     return { name, path: nativeMode === 'shadowed' ? join(home, 'project', name, 'SKILL.md') : localSkill(name).path,
@@ -90,7 +92,8 @@ async function fixture(t) {
   } };
   const library = createLibrary(run, native, { dshHome: home });
   const workspace = createWorkspace(ctx, run, library, host);
-  return { home, workspace, execution, controller, requests, loads, lookups, messages, connect,
+  return { home, workspace, library, execution, controller, requests, loads, lookups, messages, connect,
+    nativeOverride: value => { nativeOverride = value; },
     selectLibraries: value => { selectLibraries = value; },
     mode: value => { mode = value; }, nativeMode: value => { nativeMode = value; }, selected: value => { selected = value; }, graph: value => { graph = value; },
     profiles: value => { pendingProfiles = value; }, settings: value => { fields = value; } };
@@ -104,7 +107,8 @@ test('conversation routing connects the default library, inherits the caller mod
   assert.equal(result.status, 'loaded'); assert.equal(result.retrievalMode, 'model');
   assert.deepEqual(result.loadedSkillIds, f.loads);
   assert.equal(result.loaded.length, 2); assert.match(result.loaded[0].content[0].text, /Full native instructions/);
-  assert.match(result.next, /继续执行/);
+  assert.ok(result.loaded.every(skill => skill.loadMode === 'native'));
+  assert.match(result.next, /执行原任务/);
   assert.equal(f.requests.find(request => request.action === 'route').retrievalMode, 'model');
   const library = (await f.workspace.listLibraries())[0];
   assert.equal(library.sourcePath, join(f.home, 'skills'));
@@ -163,8 +167,7 @@ test('no suitable skill continues the task without loading, installing or invent
 
 test('conversation routing keeps the full selection and reports all preflight blockers before attempting loads', async t => {
   for (const [state, codes] of [
-    ['shadowed', ['native_path_mismatch', 'native_path_mismatch']],
-    ['mixed', ['native_missing', 'native_not_invocable']],
+    ['mixed', ['native_not_invocable']],
     ['error', ['native_check_failed', 'native_check_failed']],
     ['scope-error', ['scope_unavailable', 'scope_unavailable']],
   ]) {
@@ -175,8 +178,83 @@ test('conversation routing keeps the full selection and reports all preflight bl
     assert.deepEqual(result.skills.map(skill => skill.skill_id), ['csv-summary', 'csv-check']);
     assert.deepEqual(result.blocked.map(skill => skill.code), codes);
     assert.deepEqual(result.loadedSkillIds, []); assert.deepEqual(f.loads, []);
+    if (state === 'mixed') assert.deepEqual(result.unattemptedSkillIds, ['csv-summary']);
     assert.ok(result.resumeId);
   }
+});
+
+test('independent library loads missing, shadowed, unbound and stale skills from the chosen package', async t => {
+  const f = await fixture(t);
+  const reports = await f.connect('报表分析', ['csv-summary', 'reconcile', 'dashboard', 'variance']);
+  const resource = name => join(reports.sourcePath, name);
+  const personal = name => join(f.home, 'skills', name, 'SKILL.md');
+  const staleNative = personal('variance');
+  const staleSource = join(resource('variance'), 'SKILL.md');
+  const originalPersonal = await readFile(personal('csv-summary'), 'utf8');
+  f.nativeOverride(async name => {
+    if (name === 'reconcile') return null;
+    const path = name === 'dashboard' ? join(f.home, 'project', name, 'SKILL.md') : personal(name);
+    if (name === 'variance' && !await readFile(path).catch(() => null)) return null;
+    return { name, path, source: 'user', invocation: { modelInvocable: true } };
+  });
+  const preview = await f.library.prepareLocal(resource('variance'), f.execution.signal, { libraryId: reports.id, skillId: 'variance' });
+  await f.library.install({ previewId: preview.previewId, scope: 'user' }, f.execution.signal);
+  const originalStale = await readFile(staleNative, 'utf8');
+  await writeFile(join(resource('variance'), 'changed.txt'), 'New supporting data');
+  await mkdir(join(resource('reconcile'), 'references'));
+  await writeFile(join(resource('reconcile'), '.private'), 'Do not list');
+  for (const [name, code] of [['csv-summary', 'installed_copy_unverified'], ['reconcile', 'native_missing'],
+    ['dashboard', 'native_path_mismatch'], ['variance', 'installed_copy_stale']]) {
+    const lookup = await f.library.resolveRouteSkill({ libraryId: reports.id, skillId: name, name,
+      expectedPath: join(resource(name), 'SKILL.md'), cwd: f.home, scope: f.execution.agent, signal: f.execution.signal });
+    assert.equal(lookup.code, code);
+  }
+  f.selected(['csv-summary', 'reconcile', 'dashboard', 'variance']);
+  const result = await f.workspace.routeConversation({ query: 'process reports', libraryId: reports.id }, f.execution);
+  assert.equal(result.status, 'loaded');
+  assert.deepEqual(result.blocked, []);
+  assert.deepEqual(f.loads, []);
+  for (const skill of result.loaded) {
+    assert.equal(skill.loadMode, 'direct');
+    assert.equal(skill.resourceDir, resource(skill.name));
+    assert.equal(skill.library.id, reports.id);
+    assert.ok(skill.content[0].text.includes(await readFile(skill.effectivePath, 'utf8')));
+  }
+  assert.match(result.loaded[1].content[0].text, /references\//);
+  assert.doesNotMatch(result.loaded[1].content[0].text, /\.private/);
+  assert.equal(await readFile(personal('csv-summary'), 'utf8'), originalPersonal);
+  assert.equal(await readFile(staleNative, 'utf8'), originalStale);
+  assert.notEqual(await f.library.sourcePackageVersion(staleNative), await f.library.sourcePackageVersion(staleSource));
+  const usage = await f.workspace.usageSummary({ libraryId: reports.id }, f.execution.signal);
+  assert.equal(usage.frequent.length, 4);
+});
+
+test('direct route rejects invocation flags, escaping links, oversized and missing skills', async t => {
+  const f = await fixture(t);
+  const disabled = await f.connect('Disabled', ['no-model'], 'disable-model-invocation: "yes"\n');
+  const legacy = await f.connect('Legacy', ['legacy'], 'modelInvocable: false\n');
+  const broken = await f.connect('Broken', ['escape', 'oversize', 'absent']);
+  const escaped = join(f.home, 'outside');
+  await mkdir(escaped);
+  await writeFile(join(escaped, 'SKILL.md'), 'OUTSIDE_SOURCE_MUST_NOT_LOAD');
+  const path = name => join(broken.sourcePath, name, 'SKILL.md');
+  await rm(path('escape'));
+  await rmdir(dirname(path('escape')));
+  await symlink(escaped, dirname(path('escape')), 'junction');
+  await writeFile(path('oversize'), Buffer.alloc(256 * 1024 + 1, 'x'));
+  await rm(path('absent'));
+  f.nativeMode('missing');
+  for (const [item, names, code] of [[disabled, ['no-model'], 'native_not_invocable'], [legacy, ['legacy'], 'native_not_invocable'],
+    [broken, ['escape', 'oversize', 'absent'], 'source_unreadable']]) {
+    f.messages.push({ id: item.id, role: 'user', source: { kind: 'user' } });
+    f.selected(names);
+    const result = await f.workspace.routeConversation({ query: 'task', libraryId: item.id }, f.execution);
+    assert.equal(result.status, 'blocked');
+    assert.deepEqual(result.blocked.map(skill => skill.code), names.map(() => code));
+    assert.deepEqual(result.loaded, []);
+    assert.doesNotMatch(JSON.stringify(result), /OUTSIDE_SOURCE_MUST_NOT_LOAD/);
+  }
+  assert.deepEqual(f.loads, []);
 });
 
 test('native load failure preserves the successful instructions and the remaining unattempted picks', async t => {
@@ -313,6 +391,10 @@ test('the registered tool renders a partial routing result before only the instr
   assert.equal(metadata.blocked[0].skillId, 'csv-check');
   assert.equal(metadata.loaded[0].effectivePath, join(f.home, 'skills', 'csv-summary', 'SKILL.md'));
   assert.equal(metadata.loaded[0].content, undefined);
+  const presentation = tool.output.presentationMeta({}, result).skillnetRoute;
+  assert.equal(presentation.status, 'partial');
+  assert.deepEqual(presentation.loaded.map(skill => [skill.skillId, skill.loadMode]), [['csv-summary', 'native']]);
+  assert.doesNotMatch(JSON.stringify(presentation), /Full native instructions/);
   assert.equal(blocks.length, 2);
   assert.match(blocks[1].text, /Full native instructions/);
 });
@@ -370,25 +452,34 @@ test('cross-library routing carries source identities through preflight and same
     return { content: '{"skills":[{"id":"s1","reason":"分析"},{"id":"s2","reason":"画图"}]}' };
   });
   f.nativeMode('missing');
-  const result = await f.workspace.routeConversation({
+  const args = {
     query: '先检查缺失，再画论文图', libraryScope: 'combine', libraryNames: ['报表分析', '学术绘图'],
-  }, f.execution);
-  assert.equal(result.status, 'blocked');
+  };
+  const result = await f.workspace.routeConversation(args, f.execution);
+  assert.equal(result.status, 'loaded');
   assert.equal(result.library, null);
   assert.equal(result.retrievalMode, 'model');
   assert.deepEqual(result.skills.map(skill => skill.library.id), [reports.id, figures.id]);
   assert.deepEqual(JSON.parse(JSON.stringify(result)), result);
-  assert.deepEqual(result.blocked.map(skill => skill.library.id), [reports.id, figures.id]);
+  assert.deepEqual(result.loaded.map(skill => [skill.loadMode, skill.resourceDir]), [
+    ['direct', join(reports.sourcePath, 'explore-data')], ['direct', join(figures.sourcePath, 'figure-export')],
+  ]);
   assert.deepEqual(f.loads, []);
   const reused = await f.workspace.routeConversation({
     query: '检查再绘图', libraryScope: 'combine', libraryNames: ['学术绘图', '报表分析'],
   }, f.execution);
   assert.deepEqual(reused, { ...result, reused: true });
-  f.nativeMode('ok');
+  f.messages.push({ id: 'recommend-cross', role: 'user', source: { kind: 'user' } });
+  const recommended = await f.workspace.routeConversation({ ...args, loadSkills: false }, f.execution);
   f.messages.push({ id: 'resume-cross', role: 'user', source: { kind: 'user' } });
-  const continued = await f.workspace.continueConversationRoute({ resumeId: result.resumeId }, f.execution);
+  const continued = await f.workspace.continueConversationRoute({ resumeId: recommended.resumeId }, f.execution);
   assert.equal(continued.status, 'loaded');
-  assert.deepEqual(continued.loaded.map(skill => skill.library.id), [reports.id, figures.id]);
-  assert.deepEqual(f.loads, ['explore-data', 'figure-export']);
-  assert.equal(explored, 1);
+  assert.deepEqual(continued.loaded, result.loaded);
+  assert.deepEqual(f.loads, []);
+  f.messages.push({ id: 'recommend-before-edit', role: 'user', source: { kind: 'user' } });
+  const beforeEdit = await f.workspace.routeConversation({ ...args, loadSkills: false }, f.execution);
+  await writeFile(join(figures.sourcePath, 'figure-export', 'reference.txt'), 'Modified figure instructions');
+  f.messages.push({ id: 'resume-after-edit', role: 'user', source: { kind: 'user' } });
+  await assert.rejects(f.workspace.continueConversationRoute({ resumeId: beforeEdit.resumeId }, f.execution), /技能包已变化/);
+  assert.equal(explored, 3);
 });

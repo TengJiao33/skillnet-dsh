@@ -30,7 +30,7 @@ The plugin mounts into native DSH slots, follows the host language (Chinese / En
 | **My Library** | Three-column browser for local skills, relationship graphs, and source files with line-level evidence jump, incremental graph builds, and build history |
 | **Usage Dashboard** | 30-day call totals, active skill rate, graph & evaluation coverage dials, usage ranking bars, and unused skill list |
 | **Discover & Updates** | Browse and filter the public SkillNet catalog with always-on controls, inspect full packages before installing, review line-by-line update diffs, and restore removed installations |
-| **Chat Integration** | Quick skill picker in the chat composer with library switching, cross-library search, and direct cross-library invocation; structured in-chat cards for routing and search tool results |
+| **Chat Integration** | Quick picker with library switching and search. In-chat routing can load skills from a standalone library or combine multiple libraries, with structured result cards. |
 | **Graph & Routing** | Graph builds use embeddings to shortlist candidate relationships. Task matching can use the DSH model before a graph exists. |
 | **Create & Evaluate** | Generate and edit `SKILL.md` drafts from prompts, DSH chats, task logs, documents (Markdown / TXT / DOCX / PPTX / PDF), or GitHub repositories, plus 5-dimension quality evaluation |
 | **Setup & Diagnostics** | Built-in Python virtual environment setup wizard on first launch; catalog, GitHub quota, and endpoint connectivity checks in Settings |
@@ -93,8 +93,8 @@ Search or browse the SkillNet catalog with always-on mode, category, sort, minim
 
 ### 4. Chat Routing & Quick Skill Picker
 
-- **Quick picker**: Click the SkillNet icon in the DSH composer to browse your current library, switch libraries, or search across all connected local libraries. Personal library skills insert native `/skill-name` references; skills from other connected libraries insert direct local path references for cross-library use without copying files.
-- **In-chat routing**: Describe tasks naturally in any DSH chat to route within a named library, automatically pick a library, or combine multiple libraries, with collapsible result cards in the conversation.
+- **Add to chat**: Select skills from the quick picker, skill details, task matching, or the graph. SkillNet prefers the native skill when its source and version match. For direct use, the draft points to the selected library's `SKILL.md` and resource directory with no copy to the personal library.
+- **In-chat routing**: Name a standalone library, let SkillNet pick one, or ask it to combine several. The routing tool can load the selected library's instructions and return its resource directory. Cards show recommendations, loaded skills, or blockers, and each skill's invocation policy still applies.
 
 ### 5. Create & Quality Evaluation
 
