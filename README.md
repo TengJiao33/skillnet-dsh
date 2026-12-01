@@ -67,7 +67,7 @@
 ### 3 步完成安装
 
 1. 打开 DSH 的 **插件 → 添加插件**：
-   - 安装 npm 发布包：直接填写 `dsh-skillnet`。
+   - 安装 npm 发布包：直接填写 `skillnet-dsh`。
    - 安装本地目录：填写插件根目录的绝对路径。
 2. 点击 **立即启用**，在左侧导航栏点击 **SkillNet**。
 3. 首次进入时会自动打开 **初始化 SkillNet** 向导：选择 **PyPI 官方源** 或 **清华镜像（推荐）**，点击 **开始安装** 即可在插件目录内独立配置好运行组件（通常约 1 分钟，不影响本机其他环境）。
@@ -331,7 +331,7 @@ As your collection of agent skills grows from a handful to dozens or hundreds, f
 #### Install in 3 Steps
 
 1. In DSH, open **Plugins → Add plugin**:
-   - From npm: enter `dsh-skillnet`.
+   - From npm: enter `skillnet-dsh`.
    - From a local directory: enter the absolute path to the plugin root.
 2. Enable the plugin and open **SkillNet** from the sidebar.
 3. On first launch, the **Initialize SkillNet** wizard lets you pick **PyPI** or **Tsinghua Mirror** and click **Start installation** to set up isolated runtime dependencies in about a minute.

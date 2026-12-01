@@ -65,9 +65,9 @@ const plugin = runtimeMissing ? join(home, 'plugin') : root;
 const installation = process.env.SKILLNET_DSH_INSTALLATION || join(homedir(), 'AppData/Local/Programs/DeepSeek Harness');
 const runtime = join(installation, 'resources/app.asar/dsh');
 const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/API[_-]?KEY|TOKEN|PROXY|SECRET|PASSWORD|CREDENTIAL|^DSH_|^SKILLNET_/i.test(key)));
-const pkg = { name: 'dsh-skillnet-review', private: true,
-  dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'dsh-skillnet'] } },
-  dependencies: { 'dsh-skillnet': 'link:' + plugin.replaceAll('\\', '/') } };
+const pkg = { name: 'skillnet-dsh-review', private: true,
+  dsh: { profile: { bundles: ['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app', 'skillnet-dsh'] } },
+  dependencies: { 'skillnet-dsh': 'link:' + plugin.replaceAll('\\', '/') } };
 const workbenchOnly = process.argv.includes('--workbench-only');
 const moduleFlags = wave === 1 ? ['m1', 'm2', 'm3', 'm4'] : wave === 2 ? ['m5', 'm6', 'm7'] :
   wave === 3 ? ['m8', 'm9', 'm10', 'm11', 'm12'] : ['m13', 'm14'];
@@ -166,7 +166,7 @@ async function seed() {
     - id: skillnet-review-model
       name: ${JSON.stringify(seedPath.replaceAll('\\', '/'))}
 `);
-  await symlink(plugin, join(await mkdir(join(profile, 'node_modules'), { recursive: true }), 'dsh-skillnet'), 'junction');
+  await symlink(plugin, join(await mkdir(join(profile, 'node_modules'), { recursive: true }), 'skillnet-dsh'), 'junction');
   if (disabledFlags.length) await save(join(home, 'skillnet/settings.json'), JSON.stringify({ features: Object.fromEntries(disabledFlags.map(flag => [flag, false])) }));
   const name = 'report-check';
   const description = wave === 1 ? '检查报表字段、行数和异常值。'.repeat(44)
@@ -292,7 +292,7 @@ try {
   stage = 'host';
   const ready = await startHost();
   const boot = ready.injections?.find(row => row.kind === 'global' && row.name === '__DSH_BOOT__')?.value;
-  exposedPlugin = (boot?.entries || boot?.modules || []).some(row => row.id === 'dsh-skillnet');
+  exposedPlugin = (boot?.entries || boot?.modules || []).some(row => row.id === 'skillnet-dsh');
   const { chromium, executablePath } = await browserDriver();
   browser = await chromium.launch({ headless: true, executablePath });
   page = await browser.newPage({ viewport: { width: 1536, height: 1050 }, deviceScaleFactor: 2, permissions: ['clipboard-read', 'clipboard-write'] });
@@ -978,7 +978,7 @@ try {
   if (child && !exited) child.kill();
   assert.equal(dirname(home).toLowerCase(), profileRoot.toLowerCase());
   // The generated profile has a link to the workspace. Remove the link first.
-  await rm(join(profile, 'node_modules/dsh-skillnet'), { force: true });
+  await rm(join(profile, 'node_modules/skillnet-dsh'), { force: true });
   await rm(home, { recursive: true, force: true, maxRetries: 3, retryDelay: 150 });
   const report = { host: 'installed desktop', exposedPlugin, disabled: disabledFlags.length > 0, disabledFlags, stage, captures, failures,
     ...(failures.length && hostNotes.length && { hostNotes: hostNotes.slice(-10) }), liveModelCalls: 0 };

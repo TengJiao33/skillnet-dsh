@@ -1,9 +1,9 @@
 {
-  "name": "dsh-skillnet",
+  "name": "skillnet-dsh",
   "version": "0.7.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/TengJiao33/skillnet-dsh.git"
+    "url": "git+https://github.com/TengJiao33/skillnet-dsh.git"
   },
   "homepage": "https://github.com/TengJiao33/skillnet-dsh#readme",
   "bugs": {
