@@ -41,6 +41,7 @@ export function Select({ value, onValueChange, children, disabled, title, 'aria-
   const selected = allChoices.find(choice => choice.value === String(value))
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
+  const portal = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const typeahead = useRef({ text: '', time: 0 })
@@ -136,7 +137,12 @@ export function Select({ value, onValueChange, children, disabled, title, 'aria-
       const maxHeight = Math.max(searchPlaceholder ? 96 : 44, Math.min(320, aboveTrigger ? above : below))
       const width = Math.min(Math.max(rect.width, searchPlaceholder ? 260 : 220), window.innerWidth - edge * 2)
       const height = Math.min(menu.current.scrollHeight, maxHeight)
-      setPosition({ width, maxHeight, left: Math.max(edge, Math.min(rect.left, window.innerWidth - width - edge)), top: aboveTrigger ? Math.max(edge, rect.top - gap - height) : rect.bottom + gap })
+      const origin = portal.current?.getBoundingClientRect()
+      const offsetLeft = origin ? origin.left : 0
+      const offsetTop = origin ? origin.top : 0
+      const left = Math.max(edge, Math.min(rect.left, window.innerWidth - width - edge)) - offsetLeft
+      const top = (aboveTrigger ? Math.max(edge, rect.top - gap - height) : rect.bottom + gap) - offsetTop
+      setPosition({ width, maxHeight, left, top })
     }
     function outside(event: Event) {
       const target = event.target as Node
@@ -176,7 +182,7 @@ export function Select({ value, onValueChange, children, disabled, title, 'aria-
       onClick={() => open ? setOpen(false) : show()} onKeyDown={keyDown}>
       <span className="sn-select-value">{selected?.label || '请选择'}</span><ChevronDown size={16} aria-hidden="true" />
     </button>
-    {open && createPortal(<div className="skillnet-shell sn-select-portal">
+    {open && createPortal(<div ref={portal} className="skillnet-shell sn-select-portal">
       <div ref={menu} className={`sn-select-menu${searchPlaceholder ? ' sn-select-searchable' : ''}`} style={position}>
         {searchPlaceholder && <div className="sn-select-search">
           <Search size={15} aria-hidden="true" />

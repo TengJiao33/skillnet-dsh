@@ -108,7 +108,7 @@ body[data-ds-dark-theme] .skillnet-shell .graph-edge.similar_to .edge-flow {
 
 /* 3. Subtle global micro-interactions (capped at 2 spots) */
 .skillnet-shell dialog.dsh-use-dialog[open] {
-  animation: sn-dialog-rise 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sn-dialog-rise 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes sn-dialog-rise {

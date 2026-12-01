@@ -26,10 +26,12 @@ async function fixture(t) {
       children.push(child);
       child.workerArguments = spec.argv;
       child.firstOutput = new Promise(resolve => child.stdout.once('data', resolve));
+      let output = '';
+      if (typeof spec.stdio?.stdout === 'object') child.stdout.on('data', data => { output += data.toString('utf8'); });
       child.stderr.resume();
       const exited = new Promise(resolve => child.on('close', (exitCode, signal) => resolve({ exitCode, signal })));
       const done = new Promise((resolve, reject) => { child.on('error', reject); exited.then(resolve); });
-      return { stdin: child.stdin, stdout: child.stdout, done,
+      return { stdin: child.stdin, stdout: child.stdout, done, collected: { stdout: { readFrom: () => ({ text: output }) } },
         terminate: async () => { if (child.exitCode === null) child.kill(); }, waitForExit: () => exited };
     },
   };
@@ -115,13 +117,14 @@ test('plugin startup warms the SDK before opening its panel and reuses that read
   };
   try {
     apply(ctx, { dshHome: f.root });
-    while (!f.children.length) await setTimeout(5);
-    await f.children[0].firstOutput;
+    const readers = () => f.children.filter(child => child.workerArguments.at(-1) === '--local-service');
+    while (!readers().length) await setTimeout(5);
+    await readers()[0].firstOutput;
     const reply = await handlers.get('/api/skillnet/workspace-read').fetch(new Request('http://localhost/api/skillnet/workspace-read', { method: 'POST', body: JSON.stringify({ sourcePath: f.sourcePath }) }));
     const result = await reply.json();
     assert.equal(result.ok, true);
     assert.equal(result.data.source.skills[0].name, 'reader-first');
-    assert.equal(f.children.length, 1);
+    assert.equal(readers().length, 1);
   } finally { for (const dispose of disposers.reverse()) await dispose(); }
 });
 

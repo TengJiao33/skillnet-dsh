@@ -1,9 +1,7 @@
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { packageRoot as root, runtimePaths } from './runtime-paths.js';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
 const protocolLimit = 24 * 1024 * 1024;
 const localActions = new Set(['local-library', 'settings', 'check', 'validate', 'analysis-plan']);
 const actionTimeoutMs = {
@@ -15,15 +13,14 @@ const sendLine = (handle, value) => new Promise((resolve, reject) => {
 });
 
 export function pythonExecutable(config = {}) {
-  const local = join(root, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-  return config.python || process.env.DSH_SKILLNET_PYTHON || (existsSync(local) ? local : 'python');
+  return runtimePaths(config).candidates()[0].command[0];
 }
 
 // Every read still scans the current files and index.
-function createLocalService(subprocess, config) {
+function createLocalService(subprocess, getPython) {
   let worker, queue = Promise.resolve(), disposed = false;
   async function launch(signal) {
-    const executable = await subprocess.resolveExecutable(pythonExecutable(config));
+    const executable = await subprocess.resolveExecutable(await getPython(signal));
     signal.throwIfAborted();
     if (disposed) throw new Error('SkillNet 插件已停止。');
     const abort = new AbortController();
@@ -95,10 +92,10 @@ function createLocalService(subprocess, config) {
 // A single warm slot avoids Python imports for sequential conversation routes.
 // Concurrent conversations fall through to their own processes instead of
 // sharing a host bridge or waiting behind another conversation's model call.
-function createRouteWorker(subprocess, config) {
+function createRouteWorker(subprocess, getPython) {
   let worker, current;
   async function launch(signal) {
-    const executable = await subprocess.resolveExecutable(pythonExecutable(config));
+    const executable = await subprocess.resolveExecutable(await getPython(signal));
     signal.throwIfAborted();
     const processAbort = new AbortController();
     const handle = subprocess.spawn({
@@ -199,20 +196,20 @@ function createRouteWorker(subprocess, config) {
   };
 }
 
-export function createBackend(subprocess, config = {}) {
-  const local = createLocalService(subprocess, config);
+export function createBackend(subprocess, config = {}, { getPython = () => pythonExecutable(config) } = {}) {
+  const local = createLocalService(subprocess, getPython);
   // Office parsing can be slow. Keep it off the queue for settings and libraries.
-  const documents = createLocalService(subprocess, config);
-  const routes = createRouteWorker(subprocess, config);
-  const routeAbort = new AbortController();
-  const activeRoutes = new Set();
+  const documents = createLocalService(subprocess, getPython);
+  const routes = createRouteWorker(subprocess, getPython);
+  const lifetime = new AbortController();
+  const active = new Map();
+  let disposing;
   const execute = async (request, callerSignal, invokeHost, onProgress) => {
     const bridged = Boolean(request._host_model);
     const report = request.action === 'analyze' && typeof onProgress === 'function';
     const streamed = bridged || report;
     const rpcAbort = new AbortController();
-    const signals = [rpcAbort.signal, ...(callerSignal ? [callerSignal] : [])];
-    if (request.action === 'route') signals.push(routeAbort.signal);
+    const signals = [lifetime.signal, rpcAbort.signal, ...(callerSignal ? [callerSignal] : [])];
     // A large background build is cancellable and has per-request timeouts.
     // A whole-build deadline would also abort healthy, progressing builds.
     if (request.action !== 'analyze' || !bridged) {
@@ -227,7 +224,7 @@ export function createBackend(subprocess, config = {}) {
       const warm = routes.tryRoute(request, signal, rpcAbort, invokeHost);
       if (warm) return warm;
     }
-    const executable = await subprocess.resolveExecutable(pythonExecutable(config));
+    const executable = await subprocess.resolveExecutable(await getPython(signal));
     signal.throwIfAborted();
     const handle = subprocess.spawn({
       argv: [executable, join(root, 'python/worker.py')],
@@ -314,16 +311,17 @@ export function createBackend(subprocess, config = {}) {
   };
   const run = (request, ...args) => {
     const work = execute(request, ...args);
-    if (request.action === 'route') {
-      activeRoutes.add(work);
-      void work.then(() => activeRoutes.delete(work), () => activeRoutes.delete(work));
-    }
+    active.set(work, request.action);
+    void work.then(() => active.delete(work), () => active.delete(work));
     return work;
   };
-  run.dispose = async () => {
+  run.busy = () => [...active.values()].some(action => !localActions.has(action) && action !== 'document-preview');
+  run.dispose = () => {
+    if (disposing) return disposing;
     const reason = new Error('SkillNet 插件已停止。');
-    routeAbort.abort(reason);
-    await Promise.all([local.dispose(), documents.dispose(), routes.dispose(reason), Promise.allSettled(activeRoutes)]);
+    lifetime.abort(reason);
+    disposing = Promise.all([local.dispose(), documents.dispose(), routes.dispose(reason), Promise.allSettled(active.keys())]);
+    return disposing;
   };
   return run;
 }

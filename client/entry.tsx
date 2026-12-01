@@ -10,6 +10,7 @@ import { openRouteDraft, openSkillDraft } from './chatDraft'
 import type { SkillDraft, RouteDraft } from './chatDraft'
 import { Catalog } from './pages'
 import { Settings } from './Settings'
+import { PluginUpdateNavPill } from './PluginUpdate'
 import { loadFeatures, useFeatures } from './features'
 import { registerChatQuickEntries, registerChatToolViews } from './chatIntegration'
 import { runtimeReport, RuntimeGate } from './SetupWizard'
@@ -47,7 +48,7 @@ function Panel({ onUseSkill, onRouteDraft, takeCreate }: { onUseSkill: (selectio
       window.removeEventListener('skillnet-create-request', openRequestedCreate)
     }
   }, [])
-  const navigation = <nav className="dsh-nav" aria-label="SkillNet"><button aria-current={tab === 'workbench' ? 'page' : undefined} onClick={() => setTab('workbench')}>我的技能库</button><button aria-current={tab === 'discover' ? 'page' : undefined} onClick={() => setTab('discover')}>发现</button><button aria-current={tab === 'create' ? 'page' : undefined} onClick={openCreate}>创建</button><button aria-current={tab === 'settings' ? 'page' : undefined} onClick={() => { setVisitedSettings(true); setTab('settings') }}>设置</button></nav>
+  const navigation = <div className="dsh-nav-wrap"><PluginUpdateNavPill /><nav className="dsh-nav" aria-label="SkillNet"><button aria-current={tab === 'workbench' ? 'page' : undefined} onClick={() => setTab('workbench')}>我的技能库</button><button aria-current={tab === 'discover' ? 'page' : undefined} onClick={() => setTab('discover')}>发现</button><button aria-current={tab === 'create' ? 'page' : undefined} onClick={openCreate}>创建</button><button aria-current={tab === 'settings' ? 'page' : undefined} onClick={() => { setVisitedSettings(true); setTab('settings') }}>设置</button></nav></div>
   return <div data-skillnet-build={__SKILLNET_BUILD__} data-workbench-polish={workbenchPolish || undefined} className={`skillnet-shell ${tab !== 'workbench' ? 'dsh-other-page' : ''}`}><style>{css}</style>
     <RuntimeGate>
     <LibraryWorkbench logo={logo} headerActions={navigation} active={tab === 'workbench'} target={target} onTarget={setTarget} onUseSkill={onUseSkill} onRouteDraft={onRouteDraft}

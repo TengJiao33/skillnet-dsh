@@ -1,6 +1,6 @@
 {
   "name": "skillnet-dsh",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/TengJiao33/skillnet-dsh.git"
@@ -63,7 +63,7 @@
     }
   },
   "scripts": {
-    "check": "node --check src/index.js && node --check src/panel.js && node --check src/backend.js && node --check src/library.js && node --check src/native.js && node --check src/workspace.js && node --check src/cross-library.js && node --check src/analysis-conversation.js && node --check src/host-model.js && node --check src/task-store.js && node --check src/search.js && node --check src/catalog.js && node --check src/features.js && node --check src/usage-store.js && node --check src/runtime-setup.js",
+    "check": "node --check src/index.js && node --check src/panel.js && node --check src/backend.js && node --check src/library.js && node --check src/native.js && node --check src/workspace.js && node --check src/cross-library.js && node --check src/analysis-conversation.js && node --check src/host-model.js && node --check src/task-store.js && node --check src/search.js && node --check src/catalog.js && node --check src/features.js && node --check src/usage-store.js && node --check src/runtime-setup.js && node --check src/runtime-paths.js && node --check src/plugin-update.js",
     "test": "node --test test/*.test.js",
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p client/tsconfig.json",
@@ -81,6 +81,7 @@
     "typescript": "^5.7.3"
   },
   "dependencies": {
+    "semver": "7.7.3",
     "yaml": "2.9.1"
   }
 }

@@ -262,7 +262,7 @@ test('M13 wizard describes missing dependencies and its gate skips the status re
     expectedSdkVersion: '0.1.5',
   } }));
   assert.match(readyHtml, /开始安装/);
-  assert.match(readyHtml, /清华镜像/);
+  assert.match(readyHtml, /国内镜像/);
   assert.doesNotMatch(readyHtml, /检测到的解释器|3\.12\.0/);
   const calls = [];
   t.mock.method(globalThis, 'fetch', async url => {
@@ -374,4 +374,67 @@ test('BuildProgress formats durations, calculates stage percentages, and renders
   assert.match(dialog, /服务繁忙，12 秒后继续/);
   assert.match(dialog, /进度会自动保存/);
   assert.doesNotMatch(dialog, /·/);
+});
+
+test('PluginUpdate renders nav pill and Settings card across update states', async () => {
+  const { PluginUpdateNavPill, PluginUpdateCard } = await component('PluginUpdate.tsx');
+  const base = {
+    packageName: 'skillnet-dsh',
+    currentVersion: '0.7.0',
+    latestVersion: '0.7.0',
+    targetVersion: null,
+    installKind: 'npm',
+    compatibility: { status: 'not_needed', hostVersion: '0.2.2-rc.5', requiredDsh: null },
+    lastCheckedAt: '2026-12-01T00:00:00Z',
+    stale: false,
+    canApply: false,
+    requiresRestart: false,
+    canReload: false,
+    reason: null,
+    job: null,
+  };
+  // Up to date: nav pill stays hidden, Settings card shows current version and check button.
+  assert.equal(renderToStaticMarkup(createElement(PluginUpdateNavPill, { stateOverride: { ...base, status: 'up_to_date' } })), '');
+  const upToDateCard = renderToStaticMarkup(createElement(PluginUpdateCard, { stateOverride: { ...base, status: 'up_to_date' } }));
+  assert.match(upToDateCard, /已是最新/);
+  assert.match(upToDateCard, /检查更新/);
+  assert.doesNotMatch(upToDateCard, /·/);
+
+  // Available update: nav pill appears and Settings card offers one-click update.
+  const availableState = {
+    ...base,
+    status: 'available',
+    latestVersion: '0.7.1',
+    targetVersion: '0.7.1',
+    compatibility: { status: 'compatible', hostVersion: '0.2.2-rc.5', requiredDsh: null },
+    canApply: true,
+  };
+  const pill = renderToStaticMarkup(createElement(PluginUpdateNavPill, { stateOverride: availableState }));
+  assert.match(pill, /更新 v0\.7\.1/);
+  const availableCard = renderToStaticMarkup(createElement(PluginUpdateCard, { stateOverride: availableState }));
+  assert.match(availableCard, /立即更新/);
+  assert.match(availableCard, /发现新版本 v0\.7\.1/);
+  assert.doesNotMatch(availableCard, /·/);
+
+  // Restart required: shows restart prompt and hides update button.
+  const restartState = {
+    ...availableState,
+    status: 'restart_required',
+    canApply: false,
+    requiresRestart: true,
+    job: { id: 'j1', fromVersion: '0.7.0', targetVersion: '0.7.1', phase: 'installed', message: null, error: null, rollback: null },
+  };
+  assert.match(renderToStaticMarkup(createElement(PluginUpdateNavPill, { stateOverride: restartState })), /重启 DSH 生效/);
+  assert.match(renderToStaticMarkup(createElement(PluginUpdateCard, { stateOverride: restartState })), /退出并重新打开 DeepSeek Harness/);
+
+  // Failed with rollback restored: shows error, rollback reassurance and retry button.
+  const failedState = {
+    ...availableState,
+    status: 'failed',
+    job: { id: 'j2', fromVersion: '0.7.0', targetVersion: '0.7.1', phase: 'failed', message: null, error: { code: 'HOST_UPDATE_FAILED', message: '下载失败' }, rollback: 'restored' },
+  };
+  const failedCard = renderToStaticMarkup(createElement(PluginUpdateCard, { stateOverride: failedState }));
+  assert.match(failedCard, /下载失败/);
+  assert.match(failedCard, /已自动恢复至原版本 v0\.7\.0/);
+  assert.match(failedCard, /重试更新/);
 });

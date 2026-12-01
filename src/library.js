@@ -1,9 +1,9 @@
 import { cp, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, rmdir, stat, writeFile } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
-import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
+import { resolveDshHome } from './runtime-paths.js';
 
 const validId = value => typeof value === 'string' && /^[0-9a-f-]{36}$/.test(value);
 const validName = value => typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
@@ -132,8 +132,7 @@ async function directory(base, ...parts) {
 }
 
 export function createLibrary(run, skills, config = {}) {
-  const selected = config.dshHome || process.env.DSH_HOME?.trim() || join(homedir(), '.dsh');
-  const home = resolve(selected === '~' ? homedir() : /^~[/\\]/.test(selected) ? join(homedir(), selected.slice(2)) : selected);
+  const home = resolveDshHome(config);
   const data = join(home, 'skillnet');
   let queue = Promise.resolve();
   const mutate = operation => {

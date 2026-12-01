@@ -11,6 +11,7 @@ import { BUILD_REVISION, PACKAGE_VERSION } from './build-info.js';
 import { previewDocument } from './document-preview.js';
 import { readFeatures } from './features.js';
 import { createRuntimeSetup } from './runtime-setup.js';
+import { createPluginUpdate, updateError } from './plugin-update.js';
 
 export const name = 'skillnet';
 export const inject = ['connection', 'tools', 'commands', 'subprocess', 'skills', 'workingDirectory', 'jobs', 'credentials', 'agents', 'sessions', 'sessionController', 'workspaceRegistry', 'systemPrompt', 'agentDefaultModel', 'llm'];
@@ -50,19 +51,51 @@ const routeOutput = {
 
 export function apply(ctx, config = {}) {
   const loadedAt = new Date().toISOString();
-  let clientBuild = null;
-  let activeBackend = createBackend(ctx.subprocess, config);
-  const backend = (...args) => activeBackend(...args);
+  let clientBuild = null, disposed = false, updateHold = false;
+  const newBackend = () => createBackend(ctx.subprocess, config, { getPython: setup.resolvePython });
+  const backend = (...args) => {
+    if (updateHold) throw updateError('UPDATE_IN_PROGRESS', 'SkillNet 正在更新。');
+    return activeBackend(...args);
+  };
   const setup = createRuntimeSetup(ctx.subprocess, config, { async onReady() {
     const previous = activeBackend;
-    activeBackend = createBackend(ctx.subprocess, config);
+    activeBackend = newBackend();
     await previous.dispose();
   } });
-  ctx.effect(() => async () => { await setup.dispose(); await activeBackend.dispose(); });
+  let activeBackend = newBackend();
+  ctx.effect(() => async () => { disposed = true; await setup.dispose(); await activeBackend.dispose(); });
   let workspace;
   const run = (request, signal) => workspace.configured(request, signal);
   const native = nativeSkills(ctx);
   const library = createLibrary(run, native, config);
+  let updateHost;
+  const updater = createPluginUpdate({
+    home: library.home, host: () => updateHost,
+    async prepare() {
+      if (setup.busy() || activeBackend.busy()) throw updateError('RUNTIME_BUSY', 'SkillNet 有任务在运行。');
+      updateHold = true;
+      const resume = () => {
+        if (disposed) return;
+        activeBackend = newBackend();
+        updateHold = false;
+      };
+      try {
+        await activeBackend.dispose();
+        await setup.prepareForUpdate();
+      } catch (error) {
+        resume();
+        throw error;
+      }
+      return resume;
+    },
+  });
+  ctx.inject?.(['pluginManager', 'profileContext'], scope => {
+    updateHost = { manager: scope.pluginManager, profileDir: scope.profileContext.dir,
+      installAnchor: scope.profileContext.installAnchor };
+    scope.on('plugin-manager/update-state', event => updater.onHostProgress(event));
+    void updater.check();
+    return () => { updateHost = undefined; };
+  });
   const hostModel = createHostModel(ctx);
   const catalog = createCatalog(run);
   let routeDisposers = null, routesDisposed = false;
@@ -106,13 +139,24 @@ export function apply(ctx, config = {}) {
   const handlers = {
     features: () => readFeatures(library.home),
     status: async (_args, signal) => {
+      if (updateHold) throw updateError('UPDATE_IN_PROGRESS', 'SkillNet 正在更新。');
       const { runtimeBootstrapWizard } = await readFeatures(library.home);
       const ready = runtimeBootstrapWizard ? await setup.status(signal) : null;
       const result = ready ? { sdk_version: ready.sdkVersion, ...ready } : await run({ action: 'status' }, signal);
       return { ...result, home: library.home, version: PACKAGE_VERSION, runtime: { build: BUILD_REVISION, clientBuild, loadedAt, pid: process.pid } };
     },
-    'bootstrap-runtime': async args => (await readFeatures(library.home)).runtimeBootstrapWizard ? setup.start(args) : null,
+    'bootstrap-runtime': async args => {
+      const enabled = (await readFeatures(library.home)).runtimeBootstrapWizard;
+      if (updateHold) throw updateError('UPDATE_IN_PROGRESS', 'SkillNet 正在更新。');
+      return enabled ? setup.start(args) : null;
+    },
     'bootstrap-status': async args => (await readFeatures(library.home)).runtimeBootstrapWizard ? setup.progress(args) : null,
+    'plugin-update': args => {
+      if (args.force !== undefined && typeof args.force !== 'boolean') throw updateError('INVALID_REQUEST', 'force 必须为布尔值。');
+      void updater.check({ force: args.force });
+      return updater.snapshot();
+    },
+    'plugin-update-apply': args => updater.apply(args.version),
     'client-ready': args => {
       if (args.revision !== BUILD_REVISION) throw new Error('插件前后端版本不一致。');
       clientBuild = args.revision;
@@ -172,11 +216,11 @@ export function apply(ctx, config = {}) {
   for (const action of Object.keys(handlers)) {
     ctx.effect(() => ctx.connection.fetch.register({
       path: `/api/skillnet/${action}`,
-      methods: [action === 'status' ? 'GET' : 'POST'],
+      methods: action === 'plugin-update' ? ['GET', 'POST'] : [action === 'status' ? 'GET' : 'POST'],
       requestBody: 'buffered',
       async fetch(request) {
         try {
-          const args = action === 'status' ? {} : await request.json();
+          const args = request.method === 'GET' ? {} : await request.json();
           if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('请求参数必须是对象。');
           const data = await handlers[action](args, request.signal);
           return Response.json({ ok: true, data, error: null });

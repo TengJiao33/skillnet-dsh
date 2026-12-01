@@ -474,8 +474,8 @@ body[data-ds-dark-theme] .skillnet-shell {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .skillnet-shell :is(.dsh-use-dialog, .source-dialog)[open] { animation: dsh-dialog-in 150ms cubic-bezier(.16, 1, .3, 1) both; }
-  .skillnet-shell :is(.dsh-use-dialog, .source-dialog)[open]::backdrop { animation: dsh-backdrop-in 150ms ease-out both; }
+  .skillnet-shell :is(.dsh-use-dialog, .source-dialog)[open] { animation: dsh-dialog-in 150ms cubic-bezier(.16, 1, .3, 1) backwards; }
+  .skillnet-shell :is(.dsh-use-dialog, .source-dialog)[open]::backdrop { animation: dsh-backdrop-in 150ms ease-out backwards; }
   .skillnet-shell :where(button, .local-library-menu > summary, .dsh-workbench-tools > summary, .dsh-create-sources span) {
     transition: background-color 120ms, border-color 120ms, color 120ms, translate 80ms;
   }
@@ -2701,12 +2701,145 @@ body[data-ds-dark-theme] .skillnet-shell .dsh-build-strip {
   cursor: default;
 }
 
+/* ── Plugin self-update pill, dialog and Settings card ── */
+.skillnet-shell .dsh-nav-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.skillnet-shell button.dsh-update-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--sn-positive) 34%, var(--sn-dialog-border));
+  border-radius: 999px;
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+  font: 550 12.5px/1 var(--sn-ui-font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.skillnet-shell button.dsh-update-pill:hover {
+  border-color: color-mix(in srgb, var(--sn-positive) 55%, var(--sn-dialog-border));
+  background: color-mix(in srgb, var(--sn-positive) 16%, transparent);
+}
+.skillnet-shell button.dsh-update-pill[data-tone="updating"] {
+  border-color: var(--sn-dialog-border);
+  background: var(--sn-dialog-muted);
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell button.dsh-update-pill[data-tone="restart"] {
+  border-color: color-mix(in srgb, var(--sn-positive) 42%, var(--sn-dialog-border));
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+}
+.skillnet-shell button.dsh-update-pill[data-tone="failed"] {
+  border-color: color-mix(in srgb, var(--sn-danger) 38%, var(--sn-dialog-border));
+  background: color-mix(in srgb, var(--sn-danger) 10%, transparent);
+  color: var(--sn-danger);
+}
+
+.skillnet-shell .dsh-plugin-update-card {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 16px 20px;
+}
+.skillnet-shell .dsh-plugin-update-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.skillnet-shell .dsh-plugin-update-card-summary {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--sn-dialog-text);
+}
+.skillnet-shell .dsh-plugin-update-card-note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-plugin-update-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: none;
+}
+.skillnet-shell .dsh-plugin-update-card-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.skillnet-shell .dsh-plugin-update-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+.skillnet-shell .dsh-plugin-update-body {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+.skillnet-shell .dsh-plugin-update-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 10px;
+  background: var(--sn-dialog-muted);
+}
+.skillnet-shell .dsh-plugin-update-status > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--sn-positive);
+}
+.skillnet-shell .dsh-plugin-update-body[data-tone="failed"] .dsh-plugin-update-status {
+  border-color: color-mix(in srgb, var(--sn-danger) 30%, var(--sn-dialog-border));
+  background: color-mix(in srgb, var(--sn-danger) 8%, transparent);
+}
+.skillnet-shell .dsh-plugin-update-body[data-tone="failed"] .dsh-plugin-update-status > svg {
+  color: var(--sn-danger);
+}
+.skillnet-shell .dsh-plugin-update-summary {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--sn-dialog-text);
+}
+.skillnet-shell .dsh-plugin-update-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-plugin-update-error {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--sn-danger);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skillnet-shell .dsh-routing-track,
   .skillnet-shell .dsh-routing-thumb,
   .skillnet-shell .dsh-routing-tooltip,
   .skillnet-shell .dsh-build-strip-track > span,
-  .skillnet-shell .dsh-build-meter-track > div {
+  .skillnet-shell .dsh-build-meter-track > div,
+  .skillnet-shell button.dsh-update-pill {
     transition: none;
   }
 }

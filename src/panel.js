@@ -908,10 +908,13 @@ var zh_default = {
     "正在安装运行组件…": "正在安装运行组件…",
     "取消中…": "取消中…",
     "正在后台准备组件，请稍候…": "正在后台准备组件，请稍候…",
+    国内镜像: "国内镜像",
     国内网络较慢时建议选清华镜像: "国内网络较慢时建议选清华镜像",
+    "国内网络较慢时建议选国内镜像（失败自动回退）": "国内网络较慢时建议选国内镜像（失败自动回退）",
     推荐: "推荐",
     开始安装: "开始安装",
     "若因网络超时失败，可切换为「清华镜像」后点击重新安装。": "若因网络超时失败，可切换为「清华镜像」后点击重新安装。",
+    "安装已自动尝试备用下载源，可切换下载源或检查网络代理后重试。": "安装已自动尝试备用下载源，可切换下载源或检查网络代理后重试。",
     查看安装日志: "查看安装日志",
     "{0} 条": "{0} 条",
     手动指定已有环境: "手动指定已有环境",
@@ -964,7 +967,60 @@ var zh_default = {
     重新建图: "重新建图",
     补齐: "补齐",
     "还有 {0} 对关系未能判断": "还有 {0} 对关系未能判断",
-    "重试这 {0} 对": "重试这 {0} 对"
+    "重试这 {0} 对": "重试这 {0} 对",
+    插件更新: "插件更新",
+    插件版本: "插件版本",
+    插件版本与更新: "插件版本与更新",
+    关闭更新窗口: "关闭更新窗口",
+    "正在读取当前插件版本…": "正在读取当前插件版本…",
+    "正在准备更新…": "正在准备更新…",
+    "正在准备更新环境…": "正在准备更新环境…",
+    "正在核对版本兼容性…": "正在核对版本兼容性…",
+    "正在替换旧版本…": "正在替换旧版本…",
+    "正在下载并安装 v{0}…": "正在下载并安装 v{0}…",
+    "更新未成功，正在恢复原版本…": "更新未成功，正在恢复原版本…",
+    "已安装 v{0}": "已安装 v{0}",
+    更新未完成: "更新未完成",
+    更新中: "更新中",
+    "更新中…": "更新中…",
+    "更新期间会短暂暂停后台任务，请勿关闭窗口。": "更新期间会短暂暂停后台任务，请勿关闭窗口。",
+    重启生效: "重启生效",
+    "重启 DSH 生效": "重启 DSH 生效",
+    "已更新至 {0}，退出并重新打开 DeepSeek Harness 后生效。": "已更新至 {0}，退出并重新打开 DeepSeek Harness 后生效。",
+    "新版本已安装，退出并重新打开 DeepSeek Harness 后生效。": "新版本已安装，退出并重新打开 DeepSeek Harness 后生效。",
+    "已有技能库与 Python 运行环境会自动保留，无需重新初始化。": "已有技能库与 Python 运行环境会自动保留，无需重新初始化。",
+    更新失败: "更新失败",
+    "更新未能完成，请稍后重试。": "更新未能完成，请稍后重试。",
+    "已自动恢复至原版本 {0}。": "已自动恢复至原版本 {0}。",
+    "自动恢复未完成，请到 DSH 插件管理页检查插件状态。": "自动恢复未完成，请到 DSH 插件管理页检查插件状态。",
+    "当前仍保留原版本 {0}。": "当前仍保留原版本 {0}。",
+    "正在检查新版本…": "正在检查新版本…",
+    "可更新至 {0}": "可更新至 {0}",
+    "发现 {0}": "发现 {0}",
+    "最新版本 {0} 需要更高版本的 DSH，当前可安全更新至 {1}。": "最新版本 {0} 需要更高版本的 DSH，当前可安全更新至 {1}。",
+    "发现新版本 {0}（当前 {1}），点击即可原地完成更新。": "发现新版本 {0}（当前 {1}），点击即可原地完成更新。",
+    "更新完成后重启 DSH 即可生效，原有技能库与运行环境不会丢失。": "更新完成后重启 DSH 即可生效，原有技能库与运行环境不会丢失。",
+    本地安装: "本地安装",
+    "当前为本地目录安装（{0}），npm 最新版本为 {1}。": "当前为本地目录安装（{0}），npm 最新版本为 {1}。",
+    "当前为本地目录安装（{0}）。": "当前为本地目录安装（{0}）。",
+    "最新版本 {0} 需要更新的 DeepSeek Harness 版本。": "最新版本 {0} 需要更新的 DeepSeek Harness 版本。",
+    "暂未找到适配当前 DSH 版本的新发行版。": "暂未找到适配当前 DSH 版本的新发行版。",
+    "最新 {0}": "最新 {0}",
+    "发现新版本 {0}（当前 {1}），当前环境暂不支持插件内直接更新。": "发现新版本 {0}（当前 {1}），当前环境暂不支持插件内直接更新。",
+    "当前版本 {0}。": "当前版本 {0}。",
+    已是最新: "已是最新",
+    "当前版本 {0}（本地目录安装）。": "当前版本 {0}（本地目录安装）。",
+    "当前版本 {0}，已是最新版本。": "当前版本 {0}，已是最新版本。",
+    "暂时无法连接版本服务器，可稍后手动重试。": "暂时无法连接版本服务器，可稍后手动重试。",
+    "更新 v{0}": "更新 v{0}",
+    立即更新: "立即更新",
+    "立即更新至 v{0}": "立即更新至 v{0}",
+    重试更新: "重试更新",
+    "检查中…": "检查中…",
+    知道了: "知道了",
+    "暂时无法连接 SkillNet 更新服务。": "暂时无法连接 SkillNet 更新服务。",
+    "检查更新失败。": "检查更新失败。",
+    "启动更新失败。": "启动更新失败。"
   }
 };
 
@@ -1833,10 +1889,13 @@ var en_default = {
     "正在安装运行组件…": "Installing runtime packages…",
     "取消中…": "Cancelling…",
     "正在后台准备组件，请稍候…": "Setting up packages in the background…",
+    国内镜像: "China mirror",
     国内网络较慢时建议选清华镜像: "Use Tsinghua mirror if PyPI is slow",
+    "国内网络较慢时建议选国内镜像（失败自动回退）": "Recommended in mainland China with automatic fallback",
     推荐: "Recommended",
     开始安装: "Start setup",
     "若因网络超时失败，可切换为「清华镜像」后点击重新安装。": "If setup timed out, switch to Tsinghua mirror and retry.",
+    "安装已自动尝试备用下载源，可切换下载源或检查网络代理后重试。": "Fallback mirrors were also tried automatically. Switch source or check your proxy settings and retry.",
     查看安装日志: "Installation log",
     "{0} 条": "{0} lines",
     手动指定已有环境: "Use an existing Python environment",
@@ -1889,7 +1948,60 @@ var en_default = {
     重新建图: "Rebuild graph",
     补齐: "Complete",
     "还有 {0} 对关系未能判断": "{0} relationship pairs pending",
-    "重试这 {0} 对": "Retry {0} pairs"
+    "重试这 {0} 对": "Retry {0} pairs",
+    插件更新: "Plugin update",
+    插件版本: "Plugin version",
+    插件版本与更新: "Plugin version and updates",
+    关闭更新窗口: "Close update dialog",
+    "正在读取当前插件版本…": "Checking current plugin version…",
+    "正在准备更新…": "Preparing update…",
+    "正在准备更新环境…": "Preparing update environment…",
+    "正在核对版本兼容性…": "Checking version compatibility…",
+    "正在替换旧版本…": "Replacing previous version…",
+    "正在下载并安装 v{0}…": "Downloading and installing v{0}…",
+    "更新未成功，正在恢复原版本…": "Update failed, restoring previous version…",
+    "已安装 v{0}": "Installed v{0}",
+    更新未完成: "Update incomplete",
+    更新中: "Updating",
+    "更新中…": "Updating…",
+    "更新期间会短暂暂停后台任务，请勿关闭窗口。": "Background tasks pause briefly during the update. Please keep this window open.",
+    重启生效: "Restart required",
+    "重启 DSH 生效": "Restart DSH",
+    "已更新至 {0}，退出并重新打开 DeepSeek Harness 后生效。": "Updated to {0}. Quit and reopen DeepSeek Harness to apply.",
+    "新版本已安装，退出并重新打开 DeepSeek Harness 后生效。": "New version installed. Quit and reopen DeepSeek Harness to apply.",
+    "已有技能库与 Python 运行环境会自动保留，无需重新初始化。": "Your skill libraries and Python runtime are preserved automatically.",
+    更新失败: "Update failed",
+    "更新未能完成，请稍后重试。": "Update could not complete. Please retry later.",
+    "已自动恢复至原版本 {0}。": "Automatically restored to {0}.",
+    "自动恢复未完成，请到 DSH 插件管理页检查插件状态。": "Automatic rollback did not complete. Please check the DSH Plugins page.",
+    "当前仍保留原版本 {0}。": "Previous version {0} remains active.",
+    "正在检查新版本…": "Checking for updates…",
+    "可更新至 {0}": "Update to {0}",
+    "发现 {0}": "{0} available",
+    "最新版本 {0} 需要更高版本的 DSH，当前可安全更新至 {1}。": "Latest {0} requires a newer DSH version. You can safely update to {1}.",
+    "发现新版本 {0}（当前 {1}），点击即可原地完成更新。": "New version {0} available (current {1}). Click to update directly.",
+    "更新完成后重启 DSH 即可生效，原有技能库与运行环境不会丢失。": "Restart DSH after updating. Your libraries and Python environment stay intact.",
+    本地安装: "Local install",
+    "当前为本地目录安装（{0}），npm 最新版本为 {1}。": "Installed from a local directory ({0}). Latest npm release is {1}.",
+    "当前为本地目录安装（{0}）。": "Installed from a local directory ({0}).",
+    "最新版本 {0} 需要更新的 DeepSeek Harness 版本。": "Latest version {0} requires a newer DeepSeek Harness release.",
+    "暂未找到适配当前 DSH 版本的新发行版。": "No newer release compatible with this DSH version was found.",
+    "最新 {0}": "Latest {0}",
+    "发现新版本 {0}（当前 {1}），当前环境暂不支持插件内直接更新。": "Version {0} is available (current {1}), but in-app update is unavailable in this environment.",
+    "当前版本 {0}。": "Current version {0}.",
+    已是最新: "Up to date",
+    "当前版本 {0}（本地目录安装）。": "Version {0} (local directory install).",
+    "当前版本 {0}，已是最新版本。": "Version {0}, up to date.",
+    "暂时无法连接版本服务器，可稍后手动重试。": "Could not reach the package registry. Retry later.",
+    "更新 v{0}": "Update v{0}",
+    立即更新: "Update now",
+    "立即更新至 v{0}": "Update to v{0}",
+    重试更新: "Retry update",
+    "检查中…": "Checking…",
+    知道了: "Done",
+    "暂时无法连接 SkillNet 更新服务。": "Cannot reach the SkillNet update service right now.",
+    "检查更新失败。": "Failed to check for updates.",
+    "启动更新失败。": "Failed to start the update."
   }
 };
 
@@ -2051,7 +2163,7 @@ function skillnetElement(type, properties, ...children) {
 }
 
 // client/entry.tsx
-var import_react30 = require("react");
+var import_react31 = require("react");
 
 // node_modules/lucide-react/dist/esm/createLucideIcon.js
 var import_react4 = require("react");
@@ -2202,6 +2314,19 @@ var CircleAlert = createLucideIcon("CircleAlert", [
   ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
   ["line", { x1: "12", x2: "12", y1: "8", y2: "12", key: "1pkeuh" }],
   ["line", { x1: "12", x2: "12.01", y1: "16", y2: "16", key: "4dfq90" }]
+]);
+
+// node_modules/lucide-react/dist/esm/icons/circle-arrow-up.js
+var CircleArrowUp = createLucideIcon("CircleArrowUp", [
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["path", { d: "m16 12-4-4-4 4", key: "177agl" }],
+  ["path", { d: "M12 16V8", key: "1sbj14" }]
+]);
+
+// node_modules/lucide-react/dist/esm/icons/circle-check.js
+var CircleCheck = createLucideIcon("CircleCheck", [
+  ["circle", { cx: "12", cy: "12", r: "10", key: "1mglay" }],
+  ["path", { d: "m9 12 2 2 4-4", key: "dzmm74" }]
 ]);
 
 // node_modules/lucide-react/dist/esm/icons/circle-help.js
@@ -2456,6 +2581,12 @@ var RefreshCw = createLucideIcon("RefreshCw", [
   ["path", { d: "M21 3v5h-5", key: "1q7to0" }],
   ["path", { d: "M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16", key: "3uifl3" }],
   ["path", { d: "M8 16H3v5", key: "1cv678" }]
+]);
+
+// node_modules/lucide-react/dist/esm/icons/rotate-ccw.js
+var RotateCcw = createLucideIcon("RotateCcw", [
+  ["path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8", key: "1357e3" }],
+  ["path", { d: "M3 3v5h5", key: "1xhq8a" }]
 ]);
 
 // node_modules/lucide-react/dist/esm/icons/route.js
@@ -3755,6 +3886,7 @@ function Select({ value, onValueChange, children, disabled, title, "aria-label":
   const selected = allChoices.find((choice) => choice.value === String(value));
   const id = (0, import_react10.useId)();
   const trigger = (0, import_react10.useRef)(null);
+  const portal = (0, import_react10.useRef)(null);
   const menu = (0, import_react10.useRef)(null);
   const search = (0, import_react10.useRef)(null);
   const typeahead = (0, import_react10.useRef)({ text: "", time: 0 });
@@ -3855,7 +3987,12 @@ function Select({ value, onValueChange, children, disabled, title, "aria-label":
       const maxHeight = Math.max(searchPlaceholder ? 96 : 44, Math.min(320, aboveTrigger ? above : below));
       const width = Math.min(Math.max(rect.width, searchPlaceholder ? 260 : 220), window.innerWidth - edge * 2);
       const height = Math.min(menu.current.scrollHeight, maxHeight);
-      setPosition({ width, maxHeight, left: Math.max(edge, Math.min(rect.left, window.innerWidth - width - edge)), top: aboveTrigger ? Math.max(edge, rect.top - gap - height) : rect.bottom + gap });
+      const origin = portal.current?.getBoundingClientRect();
+      const offsetLeft = origin ? origin.left : 0;
+      const offsetTop = origin ? origin.top : 0;
+      const left = Math.max(edge, Math.min(rect.left, window.innerWidth - width - edge)) - offsetLeft;
+      const top = (aboveTrigger ? Math.max(edge, rect.top - gap - height) : rect.bottom + gap) - offsetTop;
+      setPosition({ width, maxHeight, left, top });
     }
     function outside(event) {
       const target = event.target;
@@ -3903,7 +4040,7 @@ function Select({ value, onValueChange, children, disabled, title, "aria-label":
     },
     /* @__PURE__ */ skillnetElement("span", { className: "sn-select-value" }, selected?.label || "请选择"),
     /* @__PURE__ */ skillnetElement(ChevronDown, { size: 16, "aria-hidden": "true" })
-  ), open && (0, import_react_dom.createPortal)(/* @__PURE__ */ skillnetElement("div", { className: "skillnet-shell sn-select-portal" }, /* @__PURE__ */ skillnetElement("div", { ref: menu, className: `sn-select-menu${searchPlaceholder ? " sn-select-searchable" : ""}`, style: position }, searchPlaceholder && /* @__PURE__ */ skillnetElement("div", { className: "sn-select-search" }, /* @__PURE__ */ skillnetElement(Search, { size: 15, "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement(
+  ), open && (0, import_react_dom.createPortal)(/* @__PURE__ */ skillnetElement("div", { ref: portal, className: "skillnet-shell sn-select-portal" }, /* @__PURE__ */ skillnetElement("div", { ref: menu, className: `sn-select-menu${searchPlaceholder ? " sn-select-searchable" : ""}`, style: position }, searchPlaceholder && /* @__PURE__ */ skillnetElement("div", { className: "sn-select-search" }, /* @__PURE__ */ skillnetElement(Search, { size: 15, "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement(
     "input",
     {
       ref: search,
@@ -6900,7 +7037,7 @@ function Catalog({ preview, target, clearPreview, onUseSkill, previewOnly = fals
 }
 
 // client/Settings.tsx
-var import_react27 = require("react");
+var import_react28 = require("react");
 
 // client/SettingsDiagnostics.tsx
 var import_react26 = __toESM(require("react"), 1);
@@ -6956,6 +7093,266 @@ function DiagnosticCheck({ kind, disabled, compact = false }) {
   )), error && /* @__PURE__ */ skillnetElement("p", { className: "dsh-diagnostic-error", role: "alert" }, error), /* @__PURE__ */ skillnetElement(DiagnosticResults, { results }));
 }
 
+// client/PluginUpdate.tsx
+var import_react27 = __toESM(require("react"), 1);
+var snapshot2 = { data: null, submitting: false, requestError: "" };
+var initialized = false;
+var pollTimer;
+var pollMisses = 0;
+var listeners3 = /* @__PURE__ */ new Set();
+function emit() {
+  for (const listener of listeners3) listener();
+}
+function setSnapshot(patch) {
+  snapshot2 = { ...snapshot2, ...patch };
+  emit();
+}
+function stopPoll() {
+  if (pollTimer) {
+    clearTimeout(pollTimer);
+    pollTimer = void 0;
+  }
+}
+function schedulePoll(ms = 1200) {
+  stopPoll();
+  pollTimer = setTimeout(() => {
+    void pollOnce();
+  }, ms);
+}
+function shouldPoll(data) {
+  return data?.status === "checking" || data?.status === "updating";
+}
+async function fetchStatus(force = false) {
+  const response = await fetch("api/skillnet/plugin-update", force ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ force: true }) } : { method: "GET" });
+  if (!response.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("暂时无法连接 SkillNet 更新服务。");
+  }
+  const body = await response.json();
+  if (!response.ok || !body.ok) throw new Error(body.error?.message || "检查更新失败。");
+  return body.data;
+}
+async function pollOnce() {
+  try {
+    const data = await fetchStatus(false);
+    pollMisses = 0;
+    setSnapshot({ data, requestError: "" });
+    if (shouldPoll(data)) schedulePoll(data.status === "updating" ? 1e3 : 1200);
+    else stopPoll();
+  } catch {
+    if (snapshot2.data?.status === "updating" && pollMisses < 6) {
+      pollMisses++;
+      schedulePoll(1500);
+      return;
+    }
+    stopPoll();
+  }
+}
+function ensurePluginUpdateChecked() {
+  if (initialized) return;
+  initialized = true;
+  void fetchStatus(false).then((data) => {
+    pollMisses = 0;
+    setSnapshot({ data, requestError: "" });
+    if (shouldPoll(data)) schedulePoll(1e3);
+  }).catch(() => {
+  });
+}
+async function checkPluginUpdateNow() {
+  if (snapshot2.submitting) return;
+  setSnapshot({ requestError: "" });
+  try {
+    const data = await fetchStatus(true);
+    pollMisses = 0;
+    setSnapshot({ data, requestError: "" });
+    if (shouldPoll(data)) schedulePoll(900);
+  } catch (error) {
+    setSnapshot({ requestError: error?.message || "检查更新失败。" });
+  }
+}
+async function applyPluginUpdate() {
+  const targetVersion = snapshot2.data?.targetVersion;
+  if (!targetVersion || snapshot2.submitting) return;
+  setSnapshot({ submitting: true, requestError: "" });
+  try {
+    const data = await api("plugin-update-apply", { version: targetVersion });
+    pollMisses = 0;
+    setSnapshot({ data, submitting: false, requestError: "" });
+    if (shouldPoll(data)) schedulePoll(900);
+  } catch (error) {
+    setSnapshot({ submitting: false, requestError: error?.message || "启动更新失败。" });
+  }
+}
+function usePluginUpdate() {
+  (0, import_react27.useEffect)(() => {
+    ensurePluginUpdateChecked();
+  }, []);
+  return (0, import_react27.useSyncExternalStore)(
+    (listener) => {
+      listeners3.add(listener);
+      return () => {
+        listeners3.delete(listener);
+      };
+    },
+    () => snapshot2,
+    () => snapshot2
+  );
+}
+function phaseLabel(job) {
+  if (!job) return "正在准备更新…";
+  if (job.message) return job.message;
+  const map = {
+    preparing: "正在准备更新环境…",
+    checking: "正在核对版本兼容性…",
+    removing: "正在替换旧版本…",
+    installing: `正在下载并安装 v${job.targetVersion}…`,
+    restoring: "更新未成功，正在恢复原版本…",
+    installed: `已安装 v${job.targetVersion}`,
+    failed: "更新未完成"
+  };
+  return map[job.phase] || "正在更新…";
+}
+function describePluginUpdate(data) {
+  if (!data) {
+    return { tone: "idle", badge: "", summary: "正在读取当前插件版本…" };
+  }
+  const current = `v${data.currentVersion}`;
+  const target = data.targetVersion ? `v${data.targetVersion}` : "";
+  const latest = data.latestVersion ? `v${data.latestVersion}` : "";
+  if (data.status === "updating") {
+    return {
+      tone: "updating",
+      badge: "更新中",
+      summary: phaseLabel(data.job),
+      note: "更新期间会短暂暂停后台任务，请勿关闭窗口。"
+    };
+  }
+  if (data.status === "restart_required" || data.requiresRestart) {
+    const installed = data.job?.targetVersion ? `v${data.job.targetVersion}` : target || latest;
+    return {
+      tone: "restart",
+      badge: "重启生效",
+      summary: installed ? `已更新至 ${installed}，退出并重新打开 DeepSeek Harness 后生效。` : "新版本已安装，退出并重新打开 DeepSeek Harness 后生效。",
+      note: "已有技能库与 Python 运行环境会自动保留，无需重新初始化。"
+    };
+  }
+  if (data.status === "failed") {
+    const reason = data.job?.error?.message || "更新未能完成，请稍后重试。";
+    const rollbackNote = data.job?.rollback === "restored" ? `已自动恢复至原版本 ${current}。` : data.job?.rollback === "failed" ? "自动恢复未完成，请到 DSH 插件管理页检查插件状态。" : data.job?.rollback === "unchanged" ? `当前仍保留原版本 ${current}。` : void 0;
+    return { tone: "failed", badge: "更新失败", summary: reason, note: rollbackNote };
+  }
+  if (data.status === "checking") {
+    return { tone: "idle", badge: current, summary: "正在检查新版本…" };
+  }
+  if (data.status === "available") {
+    if (data.canApply && target) {
+      if (data.compatibility.status === "compatible_alternative" && latest && latest !== target) {
+        return {
+          tone: "available",
+          badge: `可更新至 ${target}`,
+          summary: `最新版本 ${latest} 需要更高版本的 DSH，当前可安全更新至 ${target}。`,
+          note: "更新完成后重启 DSH 即可生效，原有技能库与运行环境不会丢失。"
+        };
+      }
+      return {
+        tone: "available",
+        badge: `发现 ${target}`,
+        summary: `发现新版本 ${target}（当前 ${current}），点击即可原地完成更新。`,
+        note: "更新完成后重启 DSH 即可生效，原有技能库与运行环境不会丢失。"
+      };
+    }
+    if (data.installKind === "local") {
+      return {
+        tone: "idle",
+        badge: "本地安装",
+        summary: latest ? `当前为本地目录安装（${current}），npm 最新版本为 ${latest}。` : `当前为本地目录安装（${current}）。`
+      };
+    }
+    if (data.reason === "no_compatible_release" || data.compatibility.status === "no_compatible_release") {
+      return {
+        tone: "idle",
+        badge: current,
+        summary: latest ? `最新版本 ${latest} 需要更新的 DeepSeek Harness 版本。` : "暂未找到适配当前 DSH 版本的新发行版。"
+      };
+    }
+    return {
+      tone: "idle",
+      badge: latest ? `最新 ${latest}` : current,
+      summary: latest ? `发现新版本 ${latest}（当前 ${current}），当前环境暂不支持插件内直接更新。` : `当前版本 ${current}。`
+    };
+  }
+  if (data.status === "up_to_date") {
+    return {
+      tone: "idle",
+      badge: "已是最新",
+      summary: data.installKind === "local" ? `当前版本 ${current}（本地目录安装）。` : `当前版本 ${current}，已是最新版本。`
+    };
+  }
+  if (data.reason === "registry_unreachable") {
+    return { tone: "idle", badge: current, summary: "暂时无法连接版本服务器，可稍后手动重试。" };
+  }
+  return { tone: "idle", badge: current, summary: `当前版本 ${current}。` };
+}
+function PluginUpdateDialog({ open, state, submitting, requestError, onClose, onApply, onCheck }) {
+  const dialog = (0, import_react27.useRef)(null);
+  const headingId = (0, import_react27.useId)();
+  (0, import_react27.useEffect)(() => {
+    if (!open) return;
+    const element = dialog.current;
+    element?.showModal();
+    return () => {
+      if (element?.open) element.close();
+    };
+  }, [open]);
+  if (!open || !state) return null;
+  const info = describePluginUpdate(state);
+  const busy = submitting || state.status === "updating";
+  const canRun = state.canApply && Boolean(state.targetVersion) && (state.status === "available" || state.status === "failed");
+  return /* @__PURE__ */ skillnetElement(
+    "dialog",
+    {
+      ref: dialog,
+      className: "dsh-use-dialog dsh-plugin-update-dialog",
+      "aria-labelledby": headingId,
+      onClose: (event) => {
+        if (open && !event.currentTarget.open) onClose();
+      }
+    },
+    /* @__PURE__ */ skillnetElement(DialogHeader, { id: headingId, title: "插件更新", subtitle: `SkillNet v${state.currentVersion}`, closeLabel: "关闭更新窗口", onClose: () => dialog.current?.close() }),
+    /* @__PURE__ */ skillnetElement("div", { className: "dsh-plugin-update-body", "data-tone": info.tone }, /* @__PURE__ */ skillnetElement("div", { className: "dsh-plugin-update-status" }, info.tone === "updating" && /* @__PURE__ */ skillnetElement(LoaderCircle, { size: 18, strokeWidth: 2, className: "dsh-progress-icon", "aria-hidden": "true" }), info.tone === "restart" && /* @__PURE__ */ skillnetElement(CircleCheck, { size: 18, strokeWidth: 1.9, "aria-hidden": "true" }), info.tone === "failed" && /* @__PURE__ */ skillnetElement(CircleAlert, { size: 18, strokeWidth: 1.9, "aria-hidden": "true" }), (info.tone === "available" || info.tone === "idle") && /* @__PURE__ */ skillnetElement(CircleArrowUp, { size: 18, strokeWidth: 1.9, "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("div", null, /* @__PURE__ */ skillnetElement("p", { className: "dsh-plugin-update-summary" }, info.summary), info.note && /* @__PURE__ */ skillnetElement("small", { className: "dsh-plugin-update-note" }, info.note))), requestError && /* @__PURE__ */ skillnetElement("p", { className: "dsh-plugin-update-error", role: "alert" }, requestError)),
+    /* @__PURE__ */ skillnetElement("footer", { className: "dsh-row" }, state.status !== "updating" && state.status !== "restart_required" && /* @__PURE__ */ skillnetElement("button", { type: "button", disabled: busy || state.status === "checking", onClick: onCheck }, state.status === "checking" ? "检查中…" : "重新检查"), canRun ? /* @__PURE__ */ skillnetElement("button", { type: "button", className: "primary-button", disabled: busy, onClick: onApply }, busy ? "更新中…" : state.status === "failed" ? "重试更新" : `立即更新至 v${state.targetVersion}`) : /* @__PURE__ */ skillnetElement("button", { type: "button", className: "primary-button", onClick: () => dialog.current?.close() }, "知道了"))
+  );
+}
+function PluginUpdateNavPill({ stateOverride } = {}) {
+  const store = usePluginUpdate();
+  const state = stateOverride !== void 0 ? stateOverride : store.data;
+  const [open, setOpen] = (0, import_react27.useState)(false);
+  const visible = Boolean(state && (state.status === "available" && state.canApply && state.targetVersion || state.status === "updating" || state.status === "restart_required" || state.status === "failed"));
+  if (!visible || !state) return null;
+  const tone = state.status === "restart_required" ? "restart" : state.status === "failed" ? "failed" : state.status === "updating" ? "updating" : "available";
+  const label = state.status === "updating" ? "更新中…" : state.status === "restart_required" ? "重启 DSH 生效" : state.status === "failed" ? "更新未完成" : `更新 v${state.targetVersion}`;
+  return /* @__PURE__ */ skillnetElement(import_react27.default.Fragment, null, /* @__PURE__ */ skillnetElement("button", { type: "button", className: "dsh-update-pill", "data-tone": tone, onClick: () => setOpen(true), title: label }, tone === "updating" ? /* @__PURE__ */ skillnetElement(LoaderCircle, { size: 14, strokeWidth: 2, className: "dsh-progress-icon", "aria-hidden": "true" }) : tone === "restart" ? /* @__PURE__ */ skillnetElement(RotateCcw, { size: 14, strokeWidth: 1.9, "aria-hidden": "true" }) : tone === "failed" ? /* @__PURE__ */ skillnetElement(CircleAlert, { size: 14, strokeWidth: 1.9, "aria-hidden": "true" }) : /* @__PURE__ */ skillnetElement(CircleArrowUp, { size: 14, strokeWidth: 1.9, "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("span", null, label)), /* @__PURE__ */ skillnetElement(
+    PluginUpdateDialog,
+    {
+      open,
+      state,
+      submitting: store.submitting,
+      requestError: store.requestError,
+      onClose: () => setOpen(false),
+      onApply: () => void applyPluginUpdate(),
+      onCheck: () => void checkPluginUpdateNow()
+    }
+  ));
+}
+function PluginUpdateCard({ stateOverride } = {}) {
+  const store = usePluginUpdate();
+  const state = stateOverride !== void 0 ? stateOverride : store.data;
+  const info = describePluginUpdate(state);
+  const busy = store.submitting || state?.status === "updating";
+  const checking = state?.status === "checking";
+  const canRun = Boolean(state?.canApply && state?.targetVersion && (state.status === "available" || state.status === "failed"));
+  return /* @__PURE__ */ skillnetElement("section", { className: "dsh-card dsh-plugin-update-card", "data-tone": info.tone, "aria-label": "插件版本与更新" }, /* @__PURE__ */ skillnetElement("header", null, /* @__PURE__ */ skillnetElement("div", { className: "dsh-settings-card-title" }, /* @__PURE__ */ skillnetElement("span", { className: "dsh-settings-card-icon", "data-primary": info.tone === "available" || info.tone === "restart" ? "true" : void 0, "aria-hidden": "true" }, info.tone === "updating" ? /* @__PURE__ */ skillnetElement(LoaderCircle, { size: 15, strokeWidth: 2, className: "dsh-progress-icon" }) : info.tone === "restart" ? /* @__PURE__ */ skillnetElement(CircleCheck, { size: 15, strokeWidth: 1.9 }) : info.tone === "failed" ? /* @__PURE__ */ skillnetElement(CircleAlert, { size: 15, strokeWidth: 1.9 }) : /* @__PURE__ */ skillnetElement(CircleArrowUp, { size: 15, strokeWidth: 1.9 })), /* @__PURE__ */ skillnetElement("h2", null, "插件版本"), info.badge && /* @__PURE__ */ skillnetElement("span", { className: "dsh-settings-badge", "data-tone": info.tone === "available" || info.tone === "restart" ? "ready" : info.tone === "failed" ? "required" : void 0 }, info.badge)), /* @__PURE__ */ skillnetElement("div", { className: "dsh-plugin-update-card-actions" }, canRun && /* @__PURE__ */ skillnetElement("button", { type: "button", className: "primary-button", disabled: busy, onClick: () => void applyPluginUpdate() }, busy ? "更新中…" : state?.status === "failed" ? "重试更新" : "立即更新"), state?.status !== "updating" && state?.status !== "restart_required" && /* @__PURE__ */ skillnetElement("button", { type: "button", className: "dsh-workbench-action", disabled: busy || checking, onClick: () => void checkPluginUpdateNow() }, /* @__PURE__ */ skillnetElement(RefreshCw, { size: 14, strokeWidth: 1.85, className: checking ? "dsh-progress-icon" : void 0, "aria-hidden": "true" }), checking ? "检查中…" : "检查更新"))), /* @__PURE__ */ skillnetElement("p", { className: "dsh-plugin-update-card-summary" }, info.summary), info.note && /* @__PURE__ */ skillnetElement("small", { className: "dsh-plugin-update-card-note" }, info.note), store.requestError && /* @__PURE__ */ skillnetElement("p", { className: "dsh-plugin-update-error", role: "alert" }, store.requestError));
+}
+
 // client/Settings.tsx
 var primaryGroup = ["向量模型", "建图必需", [["embedding_base_url", "接口地址"], ["embedding_model", "模型"], ["embedding_api_key", "API 密钥", true]]];
 var advancedGroups = [
@@ -6974,18 +7371,18 @@ var requiredDependencies = /* @__PURE__ */ new Set(["graph", "dsh"]);
 var dependencies = { graph: "图谱组件", dsh: "DSH 探索器" };
 function Settings({ active: active2 }) {
   const { settingsDiagnostics, workbenchPolish } = useFeatures();
-  const id = (0, import_react27.useId)();
-  const [settings, setSettings] = (0, import_react27.useState)(null);
-  const [values, setValues] = (0, import_react27.useState)({});
-  const [clearSecrets, setClearSecrets] = (0, import_react27.useState)([]);
-  const [message, setMessage] = (0, import_react27.useState)(null);
-  const [readRevision, setReadRevision] = (0, import_react27.useState)(0);
-  const [reading, setReading] = (0, import_react27.useState)(true);
-  const [busy, setBusy] = (0, import_react27.useState)(false);
-  const saving = (0, import_react27.useRef)(false);
-  const saveButton = (0, import_react27.useRef)(null);
+  const id = (0, import_react28.useId)();
+  const [settings, setSettings] = (0, import_react28.useState)(null);
+  const [values, setValues] = (0, import_react28.useState)({});
+  const [clearSecrets, setClearSecrets] = (0, import_react28.useState)([]);
+  const [message, setMessage] = (0, import_react28.useState)(null);
+  const [readRevision, setReadRevision] = (0, import_react28.useState)(0);
+  const [reading, setReading] = (0, import_react28.useState)(true);
+  const [busy, setBusy] = (0, import_react28.useState)(false);
+  const saving = (0, import_react28.useRef)(false);
+  const saveButton = (0, import_react28.useRef)(null);
   const dirty = Object.keys(values).length > 0 || clearSecrets.length > 0;
-  (0, import_react27.useEffect)(() => {
+  (0, import_react28.useEffect)(() => {
     if (!active2 || dirty || saving.current) return;
     const controller = new AbortController();
     setReading(true);
@@ -7108,11 +7505,11 @@ function Settings({ active: active2 }) {
     setClearSecrets([]);
     setMessage({ error: false, text: "已放弃修改。" });
     saveButton.current?.focus();
-  } }, "放弃修改"), /* @__PURE__ */ skillnetElement("button", { ref: saveButton, type: "submit", className: "primary-button", disabled }, "保存设置"))), workbenchPolish && /* @__PURE__ */ skillnetElement("p", { className: "dsh-settings-source" }, /* @__PURE__ */ skillnetElement("a", { href: upstreamGitHub, target: "_blank", rel: "noreferrer" }, "SkillNet GitHub")));
+  } }, "放弃修改"), /* @__PURE__ */ skillnetElement("button", { ref: saveButton, type: "submit", className: "primary-button", disabled }, "保存设置"))), /* @__PURE__ */ skillnetElement(PluginUpdateCard, null), workbenchPolish && /* @__PURE__ */ skillnetElement("p", { className: "dsh-settings-source" }, /* @__PURE__ */ skillnetElement("a", { href: upstreamGitHub, target: "_blank", rel: "noreferrer" }, "SkillNet GitHub")));
 }
 
 // client/chatIntegration.tsx
-var import_react28 = require("react");
+var import_react29 = require("react");
 var record = (value) => value && typeof value === "object" && !Array.isArray(value) ? value : void 0;
 var string = (value) => typeof value === "string" ? value : "";
 var rows = (value) => Array.isArray(value) ? value.map(record).filter((item) => item !== void 0) : [];
@@ -7134,7 +7531,7 @@ function readToolView(name, props) {
   }
   return { loading: loading2, text, result };
 }
-var ChatBoundary = class extends import_react28.Component {
+var ChatBoundary = class extends import_react29.Component {
   state = { failed: false };
   static getDerivedStateFromError() {
     return { failed: true };
@@ -7164,12 +7561,12 @@ function ChatToolView({ tool, context, css, ...props }) {
   const { workbenchPolish } = useFeatures();
   const state = readToolView(tool, props);
   const search = tool === "skillnet_search";
-  const [preview, setPreview] = (0, import_react28.useState)(null);
-  const [installed, setInstalled] = (0, import_react28.useState)([]);
-  const [error, setError] = (0, import_react28.useState)("");
-  const [pending, setPending] = (0, import_react28.useState)(false);
-  const request = (0, import_react28.useRef)(null);
-  (0, import_react28.useEffect)(() => () => request.current?.abort(), []);
+  const [preview, setPreview] = (0, import_react29.useState)(null);
+  const [installed, setInstalled] = (0, import_react29.useState)([]);
+  const [error, setError] = (0, import_react29.useState)("");
+  const [pending, setPending] = (0, import_react29.useState)(false);
+  const request = (0, import_react29.useRef)(null);
+  (0, import_react29.useEffect)(() => () => request.current?.abort(), []);
   const status = string(state.result?.status);
   const skills = rows(state.result?.skills);
   const loaded = rows(state.result?.loaded);
@@ -7333,15 +7730,15 @@ function filterQuickSkills(skills, query) {
 }
 function QuickSkills({ context, sessionId }) {
   useHostLocale();
-  const [open, setOpen] = (0, import_react28.useState)(false);
-  const [query, setQuery] = (0, import_react28.useState)("");
-  const [selectedLibrary, setSelectedLibrary] = (0, import_react28.useState)("");
-  const [skills, setSkills] = (0, import_react28.useState)([]);
-  const [error, setError] = (0, import_react28.useState)("");
-  const [busy, setBusy] = (0, import_react28.useState)(false);
-  const root = (0, import_react28.useRef)(null);
-  const button = (0, import_react28.useRef)(null);
-  const request = (0, import_react28.useRef)(null);
+  const [open, setOpen] = (0, import_react29.useState)(false);
+  const [query, setQuery] = (0, import_react29.useState)("");
+  const [selectedLibrary, setSelectedLibrary] = (0, import_react29.useState)("");
+  const [skills, setSkills] = (0, import_react29.useState)([]);
+  const [error, setError] = (0, import_react29.useState)("");
+  const [busy, setBusy] = (0, import_react29.useState)(false);
+  const root = (0, import_react29.useRef)(null);
+  const button = (0, import_react29.useRef)(null);
+  const request = (0, import_react29.useRef)(null);
   function close(restoreFocus = false) {
     request.current?.abort();
     request.current = null;
@@ -7350,7 +7747,7 @@ function QuickSkills({ context, sessionId }) {
     setError("");
     if (restoreFocus) button.current?.focus();
   }
-  (0, import_react28.useEffect)(() => {
+  (0, import_react29.useEffect)(() => {
     if (!open) return;
     const outside = (event) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) close();
@@ -7533,7 +7930,7 @@ function registerChatQuickEntries(context, _css) {
 }
 
 // client/SetupWizard.tsx
-var import_react29 = __toESM(require("react"), 1);
+var import_react30 = __toESM(require("react"), 1);
 var running2 = (job) => job?.status === "running" || job?.status === "cancelling";
 var startup;
 function runtimeReport(refresh = false) {
@@ -7545,8 +7942,8 @@ function runtimeReport(refresh = false) {
   return startup;
 }
 function RuntimeGate({ children }) {
-  const [report, setReport] = (0, import_react29.useState)(void 0);
-  (0, import_react29.useEffect)(() => {
+  const [report, setReport] = (0, import_react30.useState)(void 0);
+  (0, import_react30.useEffect)(() => {
     let active2 = true;
     void runtimeReport().then((value) => {
       if (active2) setReport(value);
@@ -7569,15 +7966,15 @@ function resolveInstallStage(job) {
   return "正在安装运行组件…";
 }
 function SetupWizard({ report, onReady }) {
-  const [job, setJob] = (0, import_react29.useState)(null);
-  const [mirror, setMirror] = (0, import_react29.useState)("default");
-  const [error, setError] = (0, import_react29.useState)("");
-  const [busy, setBusy] = (0, import_react29.useState)(false);
-  const pending = (0, import_react29.useRef)(false);
-  const ready = (0, import_react29.useRef)(onReady);
+  const [job, setJob] = (0, import_react30.useState)(null);
+  const [mirror, setMirror] = (0, import_react30.useState)("default");
+  const [error, setError] = (0, import_react30.useState)("");
+  const [busy, setBusy] = (0, import_react30.useState)(false);
+  const pending = (0, import_react30.useRef)(false);
+  const ready = (0, import_react30.useRef)(onReady);
   ready.current = onReady;
   const active2 = running2(job);
-  (0, import_react29.useEffect)(() => {
+  (0, import_react30.useEffect)(() => {
     const controller = new AbortController();
     void api("bootstrap-status", {}, controller.signal).then((value) => {
       if (!controller.signal.aborted && running2(value)) setJob(value);
@@ -7585,7 +7982,7 @@ function SetupWizard({ report, onReady }) {
     });
     return () => controller.abort();
   }, []);
-  (0, import_react29.useEffect)(() => {
+  (0, import_react30.useEffect)(() => {
     if (!job || !active2) return;
     const controller = new AbortController();
     let timer;
@@ -7632,7 +8029,7 @@ function SetupWizard({ report, onReady }) {
   const stageText = resolveInstallStage(job);
   const failed = job?.status === "failed";
   const introText = report.overridden ? "当前指定的 Python 环境尚未就绪。请检查环境变量配置，或取消指定后改用自动安装。" : canInstall ? "首次使用需要安装运行组件，独立保存在插件目录内，不会影响本机其他环境，通常约需 1 分钟。" : "请先在本机安装 Python 3.10 或更高版本，完成后重新打开 DSH 即可继续。";
-  return /* @__PURE__ */ skillnetElement("main", { className: "dsh-page dsh-setup-page" }, /* @__PURE__ */ skillnetElement("section", { className: "dsh-card dsh-setup-card" }, /* @__PURE__ */ skillnetElement("header", { className: "dsh-setup-header" }, /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-title-row" }, /* @__PURE__ */ skillnetElement("span", { className: "dsh-setup-badge", "aria-hidden": "true" }, /* @__PURE__ */ skillnetElement(PackageCheck, { size: 19, strokeWidth: 1.85 })), /* @__PURE__ */ skillnetElement("div", null, /* @__PURE__ */ skillnetElement("h1", null, "初始化 SkillNet"), /* @__PURE__ */ skillnetElement("span", { className: "dsh-setup-subtitle" }, "首次使用仅需配置一次"))), /* @__PURE__ */ skillnetElement("p", null, introText)), missingPython && /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-missing", role: "status" }, /* @__PURE__ */ skillnetElement(CircleAlert, { size: 15, strokeWidth: 1.9, "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("span", null, "未检测到可用的 Python 3.10+ 环境")), active2 ? /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-progress", role: "status", "aria-live": "polite" }, /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-progress-head" }, /* @__PURE__ */ skillnetElement("span", { className: "dsh-setup-progress-title" }, /* @__PURE__ */ skillnetElement(LoaderCircle, { size: 15, strokeWidth: 2, className: "dsh-progress-icon", "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("strong", null, stageText)), /* @__PURE__ */ skillnetElement("button", { type: "button", className: "dsh-setup-cancel", disabled: busy || job?.status === "cancelling", onClick: () => void act(true) }, job?.status === "cancelling" ? "取消中…" : "取消")), /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-progress-track", "aria-hidden": "true" }, /* @__PURE__ */ skillnetElement("span", null)), /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-progress-foot" }, /* @__PURE__ */ skillnetElement("span", { className: "dsh-setup-progress-log" }, latestLog || "正在后台准备组件，请稍候…"), /* @__PURE__ */ skillnetElement("span", { className: "dsh-setup-progress-mirror" }, mirror === "tsinghua" ? "清华镜像" : "PyPI 官方源"))) : canInstall && /* @__PURE__ */ skillnetElement(import_react29.default.Fragment, null, /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-field" }, /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-field-head" }, /* @__PURE__ */ skillnetElement("span", null, "下载源"), /* @__PURE__ */ skillnetElement("small", null, "国内网络较慢时建议选清华镜像")), /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-mirrors", role: "group", "aria-label": "下载源" }, /* @__PURE__ */ skillnetElement("button", { type: "button", "aria-pressed": mirror === "default", disabled: busy, onClick: () => setMirror("default") }, /* @__PURE__ */ skillnetElement("span", null, "PyPI 官方源")), /* @__PURE__ */ skillnetElement("button", { type: "button", "aria-pressed": mirror === "tsinghua", disabled: busy, onClick: () => setMirror("tsinghua") }, /* @__PURE__ */ skillnetElement("span", null, "清华镜像"), /* @__PURE__ */ skillnetElement("em", null, "推荐")))), /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-actions" }, /* @__PURE__ */ skillnetElement("button", { type: "button", className: "primary-button", disabled: busy, onClick: () => void act() }, job?.status === "failed" || job?.status === "cancelled" ? "重新安装" : "开始安装"))), (error || job?.error) && /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-error", role: "alert" }, /* @__PURE__ */ skillnetElement(CircleAlert, { size: 15, strokeWidth: 1.9, "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("div", null, /* @__PURE__ */ skillnetElement("p", null, error || job?.error), canInstall && !active2 && /* @__PURE__ */ skillnetElement("small", null, "若因网络超时失败，可切换为「清华镜像」后点击重新安装。"))), /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-disclosures" }, !!job?.logs.length && /* @__PURE__ */ skillnetElement("details", { className: "dsh-setup-disclosure", open: failed || void 0 }, /* @__PURE__ */ skillnetElement("summary", null, /* @__PURE__ */ skillnetElement(ChevronRight, { size: 14, strokeWidth: 1.9, className: "dsh-disclosure-chevron", "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement(Terminal, { size: 13, strokeWidth: 1.8, "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("span", null, "查看安装日志"), /* @__PURE__ */ skillnetElement("small", null, job.logs.length, " 条")), /* @__PURE__ */ skillnetElement("pre", null, job.logs.join("\n"))), /* @__PURE__ */ skillnetElement("details", { className: "dsh-setup-disclosure" }, /* @__PURE__ */ skillnetElement("summary", null, /* @__PURE__ */ skillnetElement(ChevronRight, { size: 14, strokeWidth: 1.9, className: "dsh-disclosure-chevron", "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("span", null, "手动指定已有环境")), /* @__PURE__ */ skillnetElement("p", null, "如果你本机已准备好包含 SkillNet ", report.expectedSdkVersion, " 的 Python 环境，可将环境变量 ", /* @__PURE__ */ skillnetElement("code", null, "DSH_SKILLNET_PYTHON"), " 设为对应路径后重启 DSH。")))));
+  return /* @__PURE__ */ skillnetElement("main", { className: "dsh-page dsh-setup-page" }, /* @__PURE__ */ skillnetElement("section", { className: "dsh-card dsh-setup-card" }, /* @__PURE__ */ skillnetElement("header", { className: "dsh-setup-header" }, /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-title-row" }, /* @__PURE__ */ skillnetElement("span", { className: "dsh-setup-badge", "aria-hidden": "true" }, /* @__PURE__ */ skillnetElement(PackageCheck, { size: 19, strokeWidth: 1.85 })), /* @__PURE__ */ skillnetElement("div", null, /* @__PURE__ */ skillnetElement("h1", null, "初始化 SkillNet"), /* @__PURE__ */ skillnetElement("span", { className: "dsh-setup-subtitle" }, "首次使用仅需配置一次"))), /* @__PURE__ */ skillnetElement("p", null, introText)), missingPython && /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-missing", role: "status" }, /* @__PURE__ */ skillnetElement(CircleAlert, { size: 15, strokeWidth: 1.9, "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("span", null, "未检测到可用的 Python 3.10+ 环境")), active2 ? /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-progress", role: "status", "aria-live": "polite" }, /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-progress-head" }, /* @__PURE__ */ skillnetElement("span", { className: "dsh-setup-progress-title" }, /* @__PURE__ */ skillnetElement(LoaderCircle, { size: 15, strokeWidth: 2, className: "dsh-progress-icon", "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("strong", null, stageText)), /* @__PURE__ */ skillnetElement("button", { type: "button", className: "dsh-setup-cancel", disabled: busy || job?.status === "cancelling", onClick: () => void act(true) }, job?.status === "cancelling" ? "取消中…" : "取消")), /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-progress-track", "aria-hidden": "true" }, /* @__PURE__ */ skillnetElement("span", null)), /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-progress-foot" }, /* @__PURE__ */ skillnetElement("span", { className: "dsh-setup-progress-log" }, latestLog || "正在后台准备组件，请稍候…"), /* @__PURE__ */ skillnetElement("span", { className: "dsh-setup-progress-mirror" }, mirror === "aliyun" ? "国内镜像" : "PyPI 官方源"))) : canInstall && /* @__PURE__ */ skillnetElement(import_react30.default.Fragment, null, /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-field" }, /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-field-head" }, /* @__PURE__ */ skillnetElement("span", null, "下载源"), /* @__PURE__ */ skillnetElement("small", null, "国内网络较慢时建议选国内镜像（失败自动回退）")), /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-mirrors", role: "group", "aria-label": "下载源" }, /* @__PURE__ */ skillnetElement("button", { type: "button", "aria-pressed": mirror === "default", disabled: busy, onClick: () => setMirror("default") }, /* @__PURE__ */ skillnetElement("span", null, "PyPI 官方源")), /* @__PURE__ */ skillnetElement("button", { type: "button", "aria-pressed": mirror === "aliyun", disabled: busy, onClick: () => setMirror("aliyun") }, /* @__PURE__ */ skillnetElement("span", null, "国内镜像"), /* @__PURE__ */ skillnetElement("em", null, "推荐")))), /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-actions" }, /* @__PURE__ */ skillnetElement("button", { type: "button", className: "primary-button", disabled: busy, onClick: () => void act() }, job?.status === "failed" || job?.status === "cancelled" ? "重新安装" : "开始安装"))), (error || job?.error) && /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-error", role: "alert" }, /* @__PURE__ */ skillnetElement(CircleAlert, { size: 15, strokeWidth: 1.9, "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("div", null, /* @__PURE__ */ skillnetElement("p", null, error || job?.error), canInstall && !active2 && /* @__PURE__ */ skillnetElement("small", null, "安装已自动尝试备用下载源，可切换下载源或检查网络代理后重试。"))), /* @__PURE__ */ skillnetElement("div", { className: "dsh-setup-disclosures" }, !!job?.logs.length && /* @__PURE__ */ skillnetElement("details", { className: "dsh-setup-disclosure", open: failed || void 0 }, /* @__PURE__ */ skillnetElement("summary", null, /* @__PURE__ */ skillnetElement(ChevronRight, { size: 14, strokeWidth: 1.9, className: "dsh-disclosure-chevron", "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement(Terminal, { size: 13, strokeWidth: 1.8, "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("span", null, "查看安装日志"), /* @__PURE__ */ skillnetElement("small", null, job.logs.length, " 条")), /* @__PURE__ */ skillnetElement("pre", null, job.logs.join("\n"))), /* @__PURE__ */ skillnetElement("details", { className: "dsh-setup-disclosure" }, /* @__PURE__ */ skillnetElement("summary", null, /* @__PURE__ */ skillnetElement(ChevronRight, { size: 14, strokeWidth: 1.9, className: "dsh-disclosure-chevron", "aria-hidden": "true" }), /* @__PURE__ */ skillnetElement("span", null, "手动指定已有环境")), /* @__PURE__ */ skillnetElement("p", null, "如果你本机已准备好包含 SkillNet ", report.expectedSdkVersion, " 的 Python 环境，可将环境变量 ", /* @__PURE__ */ skillnetElement("code", null, "DSH_SKILLNET_PYTHON"), " 设为对应路径后重启 DSH。")))));
 }
 
 // skillnet:skillnet:styles
@@ -13089,8 +13486,8 @@ body[data-ds-dark-theme] .skillnet-shell {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .skillnet-shell :is(.dsh-use-dialog, .source-dialog)[open] { animation: dsh-dialog-in 150ms cubic-bezier(.16, 1, .3, 1) both; }
-  .skillnet-shell :is(.dsh-use-dialog, .source-dialog)[open]::backdrop { animation: dsh-backdrop-in 150ms ease-out both; }
+  .skillnet-shell :is(.dsh-use-dialog, .source-dialog)[open] { animation: dsh-dialog-in 150ms cubic-bezier(.16, 1, .3, 1) backwards; }
+  .skillnet-shell :is(.dsh-use-dialog, .source-dialog)[open]::backdrop { animation: dsh-backdrop-in 150ms ease-out backwards; }
   .skillnet-shell :where(button, .local-library-menu > summary, .dsh-workbench-tools > summary, .dsh-create-sources span) {
     transition: background-color 120ms, border-color 120ms, color 120ms, translate 80ms;
   }
@@ -15316,12 +15713,145 @@ body[data-ds-dark-theme] .skillnet-shell .dsh-build-strip {
   cursor: default;
 }
 
+/* ── Plugin self-update pill, dialog and Settings card ── */
+.skillnet-shell .dsh-nav-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.skillnet-shell button.dsh-update-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--sn-positive) 34%, var(--sn-dialog-border));
+  border-radius: 999px;
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+  font: 550 12.5px/1 var(--sn-ui-font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.skillnet-shell button.dsh-update-pill:hover {
+  border-color: color-mix(in srgb, var(--sn-positive) 55%, var(--sn-dialog-border));
+  background: color-mix(in srgb, var(--sn-positive) 16%, transparent);
+}
+.skillnet-shell button.dsh-update-pill[data-tone="updating"] {
+  border-color: var(--sn-dialog-border);
+  background: var(--sn-dialog-muted);
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell button.dsh-update-pill[data-tone="restart"] {
+  border-color: color-mix(in srgb, var(--sn-positive) 42%, var(--sn-dialog-border));
+  background: var(--sn-positive-bg);
+  color: var(--sn-positive);
+}
+.skillnet-shell button.dsh-update-pill[data-tone="failed"] {
+  border-color: color-mix(in srgb, var(--sn-danger) 38%, var(--sn-dialog-border));
+  background: color-mix(in srgb, var(--sn-danger) 10%, transparent);
+  color: var(--sn-danger);
+}
+
+.skillnet-shell .dsh-plugin-update-card {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 16px 20px;
+}
+.skillnet-shell .dsh-plugin-update-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+.skillnet-shell .dsh-plugin-update-card-summary {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--sn-dialog-text);
+}
+.skillnet-shell .dsh-plugin-update-card-note {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-plugin-update-card-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex: none;
+}
+.skillnet-shell .dsh-plugin-update-card-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
+.skillnet-shell .dsh-plugin-update-dialog {
+  width: min(460px, calc(100vw - 32px));
+}
+.skillnet-shell .dsh-plugin-update-body {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+.skillnet-shell .dsh-plugin-update-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--sn-dialog-border);
+  border-radius: 10px;
+  background: var(--sn-dialog-muted);
+}
+.skillnet-shell .dsh-plugin-update-status > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--sn-positive);
+}
+.skillnet-shell .dsh-plugin-update-body[data-tone="failed"] .dsh-plugin-update-status {
+  border-color: color-mix(in srgb, var(--sn-danger) 30%, var(--sn-dialog-border));
+  background: color-mix(in srgb, var(--sn-danger) 8%, transparent);
+}
+.skillnet-shell .dsh-plugin-update-body[data-tone="failed"] .dsh-plugin-update-status > svg {
+  color: var(--sn-danger);
+}
+.skillnet-shell .dsh-plugin-update-summary {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--sn-dialog-text);
+}
+.skillnet-shell .dsh-plugin-update-note {
+  display: block;
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--sn-dialog-secondary);
+}
+.skillnet-shell .dsh-plugin-update-error {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--sn-danger);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .skillnet-shell .dsh-routing-track,
   .skillnet-shell .dsh-routing-thumb,
   .skillnet-shell .dsh-routing-tooltip,
   .skillnet-shell .dsh-build-strip-track > span,
-  .skillnet-shell .dsh-build-meter-track > div {
+  .skillnet-shell .dsh-build-meter-track > div,
+  .skillnet-shell button.dsh-update-pill {
     transition: none;
   }
 }
@@ -15436,7 +15966,7 @@ body[data-ds-dark-theme] .skillnet-shell .graph-edge.similar_to .edge-flow {
 
 /* 3. Subtle global micro-interactions (capped at 2 spots) */
 .skillnet-shell dialog.dsh-use-dialog[open] {
-  animation: sn-dialog-rise 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: sn-dialog-rise 180ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 @keyframes sn-dialog-rise {
@@ -15489,17 +16019,17 @@ var skillnet_logo_default = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABDgAA
 function Panel({ onUseSkill, onRouteDraft, takeCreate }) {
   useHostLocale();
   const { workbenchPolish } = useFeatures();
-  const [target, setTarget] = (0, import_react30.useState)({});
-  const [tab, setTab] = (0, import_react30.useState)("workbench");
-  const [preview, setPreview] = (0, import_react30.useState)(null);
-  const [visitedCreate, setVisitedCreate] = (0, import_react30.useState)(false);
-  const [visitedSettings, setVisitedSettings] = (0, import_react30.useState)(false);
-  const [createRequest, setCreateRequest] = (0, import_react30.useState)();
+  const [target, setTarget] = (0, import_react31.useState)({});
+  const [tab, setTab] = (0, import_react31.useState)("workbench");
+  const [preview, setPreview] = (0, import_react31.useState)(null);
+  const [visitedCreate, setVisitedCreate] = (0, import_react31.useState)(false);
+  const [visitedSettings, setVisitedSettings] = (0, import_react31.useState)(false);
+  const [createRequest, setCreateRequest] = (0, import_react31.useState)();
   const openCreate = () => {
     setVisitedCreate(true);
     setTab("create");
   };
-  (0, import_react30.useEffect)(() => {
+  (0, import_react31.useEffect)(() => {
     const openPreview = (event) => {
       setPreview(event.detail);
     };
@@ -15525,11 +16055,11 @@ function Panel({ onUseSkill, onRouteDraft, takeCreate }) {
       window.removeEventListener("skillnet-create-request", openRequestedCreate);
     };
   }, []);
-  const navigation = /* @__PURE__ */ skillnetElement("nav", { className: "dsh-nav", "aria-label": "SkillNet" }, /* @__PURE__ */ skillnetElement("button", { "aria-current": tab === "workbench" ? "page" : void 0, onClick: () => setTab("workbench") }, "我的技能库"), /* @__PURE__ */ skillnetElement("button", { "aria-current": tab === "discover" ? "page" : void 0, onClick: () => setTab("discover") }, "发现"), /* @__PURE__ */ skillnetElement("button", { "aria-current": tab === "create" ? "page" : void 0, onClick: openCreate }, "创建"), /* @__PURE__ */ skillnetElement("button", { "aria-current": tab === "settings" ? "page" : void 0, onClick: () => {
+  const navigation = /* @__PURE__ */ skillnetElement("div", { className: "dsh-nav-wrap" }, /* @__PURE__ */ skillnetElement(PluginUpdateNavPill, null), /* @__PURE__ */ skillnetElement("nav", { className: "dsh-nav", "aria-label": "SkillNet" }, /* @__PURE__ */ skillnetElement("button", { "aria-current": tab === "workbench" ? "page" : void 0, onClick: () => setTab("workbench") }, "我的技能库"), /* @__PURE__ */ skillnetElement("button", { "aria-current": tab === "discover" ? "page" : void 0, onClick: () => setTab("discover") }, "发现"), /* @__PURE__ */ skillnetElement("button", { "aria-current": tab === "create" ? "page" : void 0, onClick: openCreate }, "创建"), /* @__PURE__ */ skillnetElement("button", { "aria-current": tab === "settings" ? "page" : void 0, onClick: () => {
     setVisitedSettings(true);
     setTab("settings");
-  } }, "设置"));
-  return /* @__PURE__ */ skillnetElement("div", { "data-skillnet-build": "0.7.0", "data-workbench-polish": workbenchPolish || void 0, className: `skillnet-shell ${tab !== "workbench" ? "dsh-other-page" : ""}` }, /* @__PURE__ */ skillnetElement("style", null, skillnet_styles_default), /* @__PURE__ */ skillnetElement(RuntimeGate, null, /* @__PURE__ */ skillnetElement(
+  } }, "设置")));
+  return /* @__PURE__ */ skillnetElement("div", { "data-skillnet-build": "0.7.1", "data-workbench-polish": workbenchPolish || void 0, className: `skillnet-shell ${tab !== "workbench" ? "dsh-other-page" : ""}` }, /* @__PURE__ */ skillnetElement("style", null, skillnet_styles_default), /* @__PURE__ */ skillnetElement(RuntimeGate, null, /* @__PURE__ */ skillnetElement(
     LibraryWorkbench,
     {
       logo: skillnet_logo_default,
@@ -15578,7 +16108,7 @@ function apply(ctx) {
     let timer;
     const report = async () => {
       try {
-        await api("client-ready", { revision: "0.7.0" }, AbortSignal.timeout(5e3));
+        await api("client-ready", { revision: "0.7.1" }, AbortSignal.timeout(5e3));
       } catch {
         if (!stopped) timer = setTimeout(report, 1500);
       }
@@ -15644,6 +16174,8 @@ lucide-react/dist/esm/icons/check.js:
 lucide-react/dist/esm/icons/chevron-down.js:
 lucide-react/dist/esm/icons/chevron-right.js:
 lucide-react/dist/esm/icons/circle-alert.js:
+lucide-react/dist/esm/icons/circle-arrow-up.js:
+lucide-react/dist/esm/icons/circle-check.js:
 lucide-react/dist/esm/icons/circle-help.js:
 lucide-react/dist/esm/icons/circle-pause.js:
 lucide-react/dist/esm/icons/clock.js:
@@ -15671,6 +16203,7 @@ lucide-react/dist/esm/icons/package-check.js:
 lucide-react/dist/esm/icons/pen-line.js:
 lucide-react/dist/esm/icons/play.js:
 lucide-react/dist/esm/icons/refresh-cw.js:
+lucide-react/dist/esm/icons/rotate-ccw.js:
 lucide-react/dist/esm/icons/route.js:
 lucide-react/dist/esm/icons/search.js:
 lucide-react/dist/esm/icons/settings-2.js:

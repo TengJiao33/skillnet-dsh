@@ -50,7 +50,7 @@ function resolveInstallStage(job: Job | null): string {
 
 export function SetupWizard({ report, onReady }: { report: RuntimeStatus, onReady: () => void }) {
   const [job, setJob] = useState<Job | null>(null)
-  const [mirror, setMirror] = useState<'default' | 'tsinghua'>('default')
+  const [mirror, setMirror] = useState<'default' | 'aliyun'>('default')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
@@ -142,20 +142,20 @@ export function SetupWizard({ report, onReady }: { report: RuntimeStatus, onRead
         <div className="dsh-setup-progress-track" aria-hidden="true"><span /></div>
         <div className="dsh-setup-progress-foot">
           <span className="dsh-setup-progress-log">{latestLog || '正在后台准备组件，请稍候…'}</span>
-          <span className="dsh-setup-progress-mirror">{mirror === 'tsinghua' ? '清华镜像' : 'PyPI 官方源'}</span>
+          <span className="dsh-setup-progress-mirror">{mirror === 'aliyun' ? '国内镜像' : 'PyPI 官方源'}</span>
         </div>
       </div> : canInstall && <>
         <div className="dsh-setup-field">
           <div className="dsh-setup-field-head">
             <span>下载源</span>
-            <small>国内网络较慢时建议选清华镜像</small>
+            <small>国内网络较慢时建议选国内镜像（失败自动回退）</small>
           </div>
           <div className="dsh-setup-mirrors" role="group" aria-label="下载源">
             <button type="button" aria-pressed={mirror === 'default'} disabled={busy} onClick={() => setMirror('default')}>
               <span>PyPI 官方源</span>
             </button>
-            <button type="button" aria-pressed={mirror === 'tsinghua'} disabled={busy} onClick={() => setMirror('tsinghua')}>
-              <span>清华镜像</span>
+            <button type="button" aria-pressed={mirror === 'aliyun'} disabled={busy} onClick={() => setMirror('aliyun')}>
+              <span>国内镜像</span>
               <em>推荐</em>
             </button>
           </div>
@@ -171,7 +171,7 @@ export function SetupWizard({ report, onReady }: { report: RuntimeStatus, onRead
         <AlertCircle size={15} strokeWidth={1.9} aria-hidden="true" />
         <div>
           <p>{error || job?.error}</p>
-          {canInstall && !active && <small>若因网络超时失败，可切换为「清华镜像」后点击重新安装。</small>}
+          {canInstall && !active && <small>安装已自动尝试备用下载源，可切换下载源或检查网络代理后重试。</small>}
         </div>
       </div>}
 

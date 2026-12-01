@@ -5,6 +5,7 @@ import { invalidateInitialCatalog } from './pages'
 import { Select } from './Select'
 import { useFeatures } from './features'
 import { DiagnosticCheck } from './SettingsDiagnostics'
+import { PluginUpdateCard } from './PluginUpdate'
 import { upstreamGitHub } from './WorkbenchPolish'
 import { embeddingPresets, embeddingSummary, matchSavedPreset, sameEmbeddingOrigin, settingsUpdated } from './embeddingPresets'
 import type { EmbeddingPreset } from './embeddingPresets'
@@ -203,6 +204,7 @@ export function Settings({ active }: { active: boolean }) {
         <button ref={saveButton} type="submit" className="primary-button" disabled={disabled}>保存设置</button>
       </footer>
     </form>
+    <PluginUpdateCard />
     {workbenchPolish && <p className="dsh-settings-source"><a href={upstreamGitHub} target="_blank" rel="noreferrer">SkillNet GitHub</a></p>}
   </main>
 }
