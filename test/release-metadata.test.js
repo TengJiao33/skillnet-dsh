@@ -15,10 +15,14 @@ test('M15 keeps the release manifest, lockfile and bilingual README aligned', as
     : execSync('npm pack --dry-run --json', options);
   const packaging = JSON.parse(listing)[0];
   const packed = new Set(packaging.files.map(file => file.path));
-  for (const name of ['README.md', 'README.en.md', 'src/panel.js', 'src/runtime-setup.js', 'python/diagnostics.py', 'locale/en.json']) {
+  for (const name of ['README.md', 'src/panel.js', 'src/runtime-setup.js', 'python/diagnostics.py', 'locale/en.json']) {
     assert.ok(packed.has(name), name);
   }
   assert.ok(![...packed].some(file => /^(\.dev|\.venv|\.local|node_modules)\//.test(file)));
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  assert.match(readme, /id="english"/);
+  assert.match(readme, /href="#english"/);
+  assert.match(readme, /href="#top"/);
   const bundle = await readFile(new URL('../src/panel.js', import.meta.url), 'utf8');
   assert.match(bundle, /skillnetElement\("button"[^\n]*我的技能库/);
 });

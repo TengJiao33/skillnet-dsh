@@ -14,11 +14,11 @@ const root = resolve(dirname(script), '..');
 const review = join(root, '.dev/v07-review');
 if (process.argv.includes('--showcase')) {
   const archive = join(review, 'showcase');
-  for (const wave of [1, 2, 3]) {
+  for (const args of [['--wave=1'], ['--wave=2'], ['--wave=3'], ['--wave=4', '--runtime-missing']]) {
     await new Promise((done, reject) => {
-      const child = spawn(process.execPath, [script, '--archive', `--wave=${wave}`], { cwd: root, stdio: 'inherit', windowsHide: true });
+      const child = spawn(process.execPath, [script, '--archive', ...args], { cwd: root, stdio: 'inherit', windowsHide: true });
       child.once('error', reject);
-      child.once('exit', code => code === 0 ? done() : reject(new Error(`Wave ${wave} screenshot run failed (${code}).`)));
+      child.once('exit', code => code === 0 ? done() : reject(new Error(`Showcase run (${args.join(' ')}) failed (${code}).`)));
     });
   }
   const publicFiles = join(root, 'docs/screenshots/v07');
@@ -26,14 +26,19 @@ if (process.argv.includes('--showcase')) {
   await mkdir(publicFiles, { recursive: true });
   const views = [
     [2, 'm5-graph', 'library', ['light', 'dark']],
-    [2, 'm5-relation', 'relation', ['light']],
-    [2, 'm7-discover', 'discover', ['light']],
-    [2, 'm7-markdown', 'package', ['light']],
+    [2, 'm5-relation', 'relation', ['light', 'dark']],
+    [2, 'v07-build-monitor', 'build-monitor', ['light', 'dark']],
+    [2, 'v07-build-history', 'build-history', ['light', 'dark']],
+    [2, 'm7-discover', 'discover', ['light', 'dark']],
+    [2, 'm7-markdown', 'package', ['light', 'dark']],
     [2, 'm7-diff', 'diff', ['light', 'dark']],
-    [3, 'm8-loaded', 'route', ['dark']],
+    [3, 'm8-loaded', 'route', ['light', 'dark']],
+    [3, 'm10-local', 'quick-picker', ['light', 'dark']],
     [3, 'm11-usage', 'usage', ['light', 'dark']],
-    [1, 'm3-create', 'create', ['light']],
-    [1, 'm4-settings', 'settings', ['light']],
+    [1, 'm3-create', 'create', ['light', 'dark']],
+    [1, 'm3-evaluation', 'evaluation', ['light', 'dark']],
+    [1, 'm4-settings', 'settings', ['light', 'dark']],
+    [4, 'm13-setup', 'setup', ['light', 'dark']],
   ];
   let saved = 0;
   for (const [wave, view, name, selectedVariants] of views) {
@@ -86,6 +91,7 @@ const routeFixture = { id: 'fixture-matching', status: 'completed', action: 'rou
   skills: [{ skill_id: 'report-check', name: 'report-check', reason: '检查报表字段。' }, { skill_id: 'weekly-notes', name: 'weekly-notes', reason: '整理周报。' }],
 } };
 let definedRoute = false;
+let showcaseBuildMode = null;
 let embeddingServer, embeddingUrl, embeddingVerified = false, savedEmbedding, graphStarts = 0, configuredReads = 0;
 let staleEmbedding = false, recoveredStaleEmbedding = false;
 const embeddingKey = embeddingReview ? randomUUID() : undefined;
@@ -222,7 +228,7 @@ async function seed() {
   if (wave >= 3) {
     const sourcePath = join(home, 'independent-skills');
     await save(join(sourcePath, 'monthly-notes/SKILL.md'), '---\nname: monthly-notes\ndescription: 按主题汇总月报。\n---\n# 月报\n\n逐个核对每周报告。\n');
-    const personal = { id: '00000000-0000-4000-8000-000000000001', name: 'DSH 个人技能库', sourcePath: join(home, 'skills'), indexPath: join(home, 'skills/.skillnet') };
+    const personal = { id: '00000000-0000-4000-8000-000000000001', name: '我的技能库', sourcePath: join(home, 'skills'), indexPath: join(home, 'skills/.skillnet') };
     const independent = { id: '00000000-0000-4000-8000-000000000002', name: '工作流示例', sourcePath, indexPath: join(sourcePath, '.skillnet') };
     await save(join(home, 'skillnet/workspace.json'), JSON.stringify({ libraries: [personal, independent], lastPath: personal.sourcePath }));
   }
@@ -350,9 +356,9 @@ try {
     }
     if (runtimeMissing && setupStatus === 'completed' && action === 'workspace-read') {
       const skill = { id: 'report-check', name: 'report-check', description: '检查报表。', source: '# 报表', path: join(home, 'skills/report-check/SKILL.md') };
-      return route.fulfill({ json: { ok: true, data: { name: 'DSH 个人技能库',
-        connection: { id: 'bootstrap-demo', name: 'DSH 个人技能库', sourcePath: join(home, 'skills') },
-        source: { kind: 'source', title: 'DSH 个人技能库', skills: [skill], relations: [] },
+      return route.fulfill({ json: { ok: true, data: { name: '我的技能库',
+        connection: { id: 'bootstrap-demo', name: '我的技能库', sourcePath: join(home, 'skills') },
+        source: { kind: 'source', title: '我的技能库', skills: [skill], relations: [] },
         graph: null, warnings: [], changedSkills: 0, addedSkills: 0, removedSkills: 0,
       } } });
     }
@@ -399,10 +405,104 @@ try {
     if ((wave === 3 || embeddingReview) && action === 'task' && route.request().postDataJSON().id === routeFixture.id) {
       return route.fulfill({ json: { ok: true, data: routeFixture } });
     }
+    if (wave === 2 && showcaseBuildMode && action === 'tasks' && route.request().postDataJSON()?.action === 'analyze') {
+      const historyItems = [
+        {
+          id: 'showcase-build-cancelled',
+          action: 'analyze',
+          status: 'killed',
+          sourcePath: join(home, 'skills'),
+          startedAt: '2026-11-30T10:12:00Z',
+          finishedAt: '2026-11-30T10:12:14Z',
+          durationSeconds: 14,
+          progress: '作业已取消。',
+          progressDetail: {
+            stage: 'profiles',
+            totalSkills: 10,
+            profilesDone: 7,
+            profilesCached: 2,
+            profilesGenerated: 5,
+            profilesFailed: 0,
+            elapsedSeconds: 14,
+          },
+        },
+        {
+          id: 'showcase-build-completed',
+          action: 'analyze',
+          status: 'completed',
+          sourcePath: join(home, 'skills'),
+          startedAt: '2026-11-29T16:30:00Z',
+          finishedAt: '2026-11-29T16:30:42Z',
+          durationSeconds: 42,
+          result: { skill_count: 10, relation_counts: { compose_with: 9, similar_to: 3 }, seconds: { total: 42 } },
+          progressDetail: {
+            stage: 'completed',
+            totalSkills: 10,
+            profilesDone: 10,
+            profilesCached: 0,
+            profilesGenerated: 10,
+            profilesFailed: 0,
+            relationsTotal: 24,
+            relationsDone: 24,
+            relationsCached: 0,
+            relationsJudged: 24,
+            elapsedSeconds: 42,
+          },
+        },
+      ];
+      const runningItem = {
+        id: 'showcase-build-running',
+        action: 'analyze',
+        status: 'running',
+        sourcePath: join(home, 'skills'),
+        startedAt: new Date(Date.now() - 22_000).toISOString(),
+        progress: '正在复核关系',
+        progressDetail: {
+          stage: 'relations',
+          totalSkills: 10,
+          profilesDone: 10,
+          profilesCached: 3,
+          profilesGenerated: 7,
+          profilesFailed: 0,
+          vectorsTotal: 10,
+          vectorsDone: 10,
+          candidatePairs: 24,
+          relationsTotal: 24,
+          relationsDone: 16,
+          relationsCached: 4,
+          relationsJudged: 12,
+          currentSkill: 'report-check',
+          concurrency: 6,
+          maxConcurrency: 8,
+          softCeiling: 8,
+          elapsedSeconds: 22,
+        },
+      };
+      return route.fulfill({ json: { ok: true, data: { items: showcaseBuildMode === 'running' ? [runningItem, ...historyItems] : historyItems } } });
+    }
+    if (wave === 2 && showcaseBuildMode && action === 'task') {
+      const id = route.request().postDataJSON()?.id;
+      if (id === 'showcase-build-cancelled') {
+        return route.fulfill({ json: { ok: true, data: {
+          id, action: 'analyze', status: 'killed', sourcePath: join(home, 'skills'),
+          startedAt: '2026-11-30T10:12:00Z', finishedAt: '2026-11-30T10:12:14Z', durationSeconds: 14,
+          progress: '作业已取消。',
+          progressDetail: { stage: 'profiles', totalSkills: 10, profilesDone: 7, profilesCached: 2, profilesGenerated: 5, profilesFailed: 0, elapsedSeconds: 14 },
+        } } });
+      }
+      if (id === 'showcase-build-completed') {
+        return route.fulfill({ json: { ok: true, data: {
+          id, action: 'analyze', status: 'completed', sourcePath: join(home, 'skills'),
+          startedAt: '2026-11-29T16:30:00Z', finishedAt: '2026-11-29T16:30:42Z', durationSeconds: 42,
+          result: { skill_count: 10, relation_counts: { compose_with: 9, similar_to: 3 }, seconds: { total: 42 } },
+          progressDetail: { stage: 'completed', totalSkills: 10, profilesDone: 10, profilesCached: 0, profilesGenerated: 10, profilesFailed: 0, relationsTotal: 24, relationsDone: 24, relationsCached: 0, relationsJudged: 24, elapsedSeconds: 42 },
+        } } });
+      }
+    }
     if (wave === 3 && action === 'quick-match') {
       assert.equal(route.request().postDataJSON().confirmed, true);
       return route.fulfill({ json: { ok: true, data: { skills: [{ id: 'weekly-notes', name: 'weekly-notes',
-        description: '整理周报。', reason: '适合整理已核对的记录。', libraryId: '00000000-0000-4000-8000-000000000001', libraryName: 'DSH 个人技能库' }] } } });
+        description: '整理周报。', reason: '适合整理已核对的记录。', libraryId: '00000000-0000-4000-8000-000000000001', libraryName: '我的技能库' }] } } });
     }
     if (action === 'task' && route.request().postDataJSON().id === 'fixture-assessment') return route.fulfill({ json: { ok: true, data: {
       id: 'fixture-assessment', status: 'completed', result: Object.fromEntries(
@@ -536,18 +636,18 @@ try {
     stage = 'runtime status';
     if (runtimeMissing) {
       const wizard = panel.locator('.dsh-setup-page');
-      await wizard.getByRole('heading', { name: '准备 Python 环境', exact: true }).waitFor();
+      await wizard.getByRole('heading', { name: '初始化 SkillNet', exact: true }).waitFor();
       const status = await page.evaluate(async () => (await (await fetch('/api/skillnet/status')).json()).data);
       assert.equal(status.venvExists, false);
       assert.equal(status.ready, false);
       assert.ok(!requests.includes('bootstrap-runtime'));
-      await variants('m13-setup', wizard);
-      await wizard.getByRole('button', { name: '安装依赖', exact: true }).click();
-      await wizard.getByRole('button', { name: '取消安装', exact: true }).waitFor();
-      await wizard.getByText('查看日志', { exact: true }).click();
+      await variants('m13-setup', wizard.locator('.dsh-setup-card'));
+      await wizard.getByRole('button', { name: '开始安装', exact: true }).click();
+      await wizard.getByRole('button', { name: '取消', exact: true }).waitFor();
+      await wizard.getByText('查看安装日志', { exact: true }).click();
       await wizard.getByText('正在创建 Python 虚拟环境…', { exact: false }).waitFor();
       await variants('m13-progress', wizard);
-      await wizard.getByRole('button', { name: '取消安装', exact: true }).click();
+      await wizard.getByRole('button', { name: '取消', exact: true }).click();
       await wizard.getByRole('button', { name: '重新安装', exact: true }).click();
       await wizard.waitFor({ state: 'hidden' });
       await nav.getByRole('button', { name: '我的技能库', exact: true }).waitFor();
@@ -666,22 +766,14 @@ try {
       assert.match(await currentEditor.innerText(), /report-check/);
     } else assert.equal(await quick.count(), 0);
     }
-    stage = 'locate';
+    stage = 'routing switch';
     if (!await panel.isVisible()) await page.getByRole('button', { name: 'SkillNet', exact: true }).click();
     await nav.getByRole('button', { name: '我的技能库', exact: true }).click();
     await panel.locator('.skill-row').filter({ hasText: 'report-check' }).click();
-    const graph = panel.locator('.graph-svg');
     if (!off('m9')) {
-      await panel.getByRole('button', { name: '任务匹配', exact: true }).click();
-      const matching = panel.getByRole('dialog', { name: '任务匹配' });
-      await matching.getByLabel('任务', { exact: true }).fill(routeFixture.query);
-      await matching.getByRole('button', { name: '匹配技能', exact: true }).click();
-      await matching.getByRole('button', { name: '在关系图中查看', exact: true }).click();
-      await panel.getByText('正在显示匹配结果（2 项）', { exact: true }).waitFor();
-      assert.equal(await graph.locator('.graph-node.is-located').count(), 2);
-      await variants('m9-locate', panel.locator('.graph-panel'));
-      await panel.locator('.dsh-graph-located').getByRole('button', { name: '清除', exact: true }).click();
-      assert.equal(await graph.locator('.graph-node.is-located').count(), 0);
+      const routingToggle = panel.getByRole('switch', { name: '路由' });
+      await routingToggle.waitFor();
+      assert.equal(await routingToggle.getAttribute('aria-checked'), 'true');
     }
     stage = 'library usage';
     const usage = panel.getByRole('button', { name: '使用情况', exact: true });
@@ -790,6 +882,29 @@ try {
       await diff.getByText('对照技能说明', { exact: true }).click();
       await diff.getByRole('heading', { name: '当前版本', exact: true }).waitFor();
       assert.equal(await diff.locator('.dsh-diff').count(), 0);
+    }
+    if (!disabledFlags.length) {
+      stage = 'build history and live monitor';
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Escape');
+      showcaseBuildMode = 'history';
+      await nav.getByRole('button', { name: '我的技能库', exact: true }).click();
+      await panel.getByRole('button', { name: '建图记录', exact: true }).click();
+      const historyDialog = panel.getByRole('dialog', { name: '建图记录' });
+      await historyDialog.getByRole('button', { name: '从已保存进度继续', exact: true }).waitFor();
+      await variants('v07-build-history', historyDialog);
+      await page.keyboard.press('Escape');
+      await nav.getByRole('button', { name: '发现', exact: true }).click();
+      showcaseBuildMode = 'running';
+      await nav.getByRole('button', { name: '我的技能库', exact: true }).click();
+      const buildingBtn = panel.getByRole('button', { name: /建图中/ });
+      await buildingBtn.waitFor();
+      await buildingBtn.click();
+      const monitorDialog = panel.getByRole('dialog', { name: '建图进度' });
+      await monitorDialog.getByText('16/24', { exact: true }).waitFor();
+      await variants('v07-build-monitor', monitorDialog);
+      await page.keyboard.press('Escape');
+      showcaseBuildMode = null;
     }
     assert.deepEqual(failures, []);
   } else {
