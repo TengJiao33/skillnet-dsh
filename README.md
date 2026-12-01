@@ -4,9 +4,9 @@
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/skillnet-logo-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/skillnet-logo-light.png">
-    <img src="docs/assets/skillnet-logo-light.png" alt="SkillNet" width="280">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/assets/skillnet-logo-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/assets/skillnet-logo-light.png">
+    <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/assets/skillnet-logo-light.png" alt="SkillNet" width="280">
   </picture>
 </p>
 
@@ -17,10 +17,10 @@
 </p>
 
 <p>
-  <a href="package.json"><img src="https://img.shields.io/badge/version-0.7.0-078b6b.svg" alt="Version 0.7.0"></a>
+  <a href="https://github.com/TengJiao33/skillnet-dsh/blob/main/package.json"><img src="https://img.shields.io/badge/version-0.7.0-078b6b.svg" alt="Version 0.7.0"></a>
   <a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://img.shields.io/badge/DSH-0.2.2--rc.5-1d7660.svg" alt="DeepSeek Harness 0.2.2-rc.5"></a>
   <a href="https://github.com/zjunlp/SkillNet"><img src="https://img.shields.io/badge/skillnet--ai-0.1.5-223744.svg" alt="skillnet-ai 0.1.5"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-4e7388.svg" alt="MIT License"></a>
+  <a href="https://github.com/TengJiao33/skillnet-dsh/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-4e7388.svg" alt="MIT License"></a>
 </p>
 
 <p>
@@ -38,11 +38,7 @@
 
 <br>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/library-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/library-light.png">
-  <img src="docs/screenshots/v07/library-light.png" alt="SkillNet 我的技能库与可视化关系图谱" width="100%">
-</picture>
+<img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/library-light.png" alt="SkillNet 我的技能库与可视化关系图谱" width="100%">
 
 </div>
 
@@ -77,11 +73,7 @@
 3. 首次进入时会自动打开 **初始化 SkillNet** 向导：选择 **PyPI 官方源** 或 **清华镜像（推荐）**，点击 **开始安装** 即可在插件目录内独立配置好运行组件（通常约 1 分钟，不影响本机其他环境）。
 
 <div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/setup-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/setup-light.png">
-    <img src="docs/screenshots/v07/setup-light.png" alt="首次使用初始化向导" width="460">
-  </picture>
+  <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/setup-light.png" alt="首次使用初始化向导" width="460">
 </div>
 
 <details>
@@ -111,28 +103,16 @@ npm pack
 - **三栏工作台**：左栏检索技能并支持一键 **批量评估**，中栏以「一跳 / 两跳」网图或列表展示「可组合 / 相似」关系，右栏查看技能画像、评估与完整源码，点击行号标签（如 `L5`、`L7`）直接定位到原始 `SKILL.md` 证据行。
 - **高并发建图与断点续建**：建图采用动态并发控制（AIMD）自动适应接口响应与限流退避；顶部常驻紧凑进度条，点击可展开 **4 阶段实时监控浮窗**。进度实时落盘，随时可取消，下次在 **建图记录** 时间线中点击 **从已保存进度继续** 即可完整复用已算缓存。
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/relation-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/relation-light.png">
-  <img src="docs/screenshots/v07/relation-light.png" alt="关系详情与源码行号证据定位" width="100%">
-</picture>
+<img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/relation-light.png" alt="关系详情与源码行号证据定位" width="100%">
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/build-monitor-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/build-monitor-light.png">
-        <img src="docs/screenshots/v07/build-monitor-light.png" alt="4 阶段实时建图监控浮窗">
-      </picture>
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/build-monitor-light.png" alt="4 阶段实时建图监控浮窗">
       <br><sub><b>4 阶段实时建图监控</b>：展示理解技能 / 分析关联 / 复核关系 / 发布图谱与实时并发速度</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/build-history-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/build-history-light.png">
-        <img src="docs/screenshots/v07/build-history-light.png" alt="建图历史时间线与断点续建">
-      </picture>
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/build-history-light.png" alt="建图历史时间线与断点续建">
       <br><sub><b>建图记录时间线</b>：原地展开每次建图详情与耗时，取消或失败后一键续建</sub>
     </td>
   </tr>
@@ -146,19 +126,11 @@ npm pack
 <table>
   <tr>
     <td width="58%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/route-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/route-light.png">
-        <img src="docs/screenshots/v07/route-light.png" alt="对话内自动路由结果卡片">
-      </picture>
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/route-light.png" alt="对话内自动路由结果卡片">
       <br><sub><b>对话内路由卡片</b>：直接展示跨库加载的技能指令、摘要与状态</sub>
     </td>
     <td width="42%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/quick-picker-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/quick-picker-light.png">
-        <img src="docs/screenshots/v07/quick-picker-light.png" alt="输入框快捷选技面板">
-      </picture>
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/quick-picker-light.png" alt="输入框快捷选技面板">
       <br><sub><b>输入框快捷选技</b>：随时跨库检索并一键插入对话草稿</sub>
     </td>
   </tr>
@@ -171,28 +143,16 @@ npm pack
 - **安装前完整阅览**：点击 **查看** 在统一弹窗内切换阅读「说明 / 源码 / 文件」以及目录已有评估；点击 **下载** 校验结构后任选目标技能库安装。
 - **安全更新与回滚**：对插件安装的技能支持 **检查更新**，逐行 Diff 预览 `SKILL.md` 变更并备份覆盖；卸载的技能可在 **管理 → 已移除技能** 中随时恢复。
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/discover-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/discover-light.png">
-  <img src="docs/screenshots/v07/discover-light.png" alt="发现页公开技能目录与清爽筛选栏" width="100%">
-</picture>
+<img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/discover-light.png" alt="发现页公开技能目录与清爽筛选栏" width="100%">
 
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/package-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/package-light.png">
-        <img src="docs/screenshots/v07/package-light.png" alt="技能包统一阅读弹窗">
-      </picture>
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/package-light.png" alt="技能包统一阅读弹窗">
       <br><sub><b>技能包阅读弹窗</b>：在说明、源码与附带脚本文件间自由切换</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/diff-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/diff-light.png">
-        <img src="docs/screenshots/v07/diff-light.png" alt="行级技能更新差异预览">
-      </picture>
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/diff-light.png" alt="行级技能更新差异预览">
       <br><sub><b>行级更新差异</b>：高亮新增与删改行，确认后自动备份再更新</sub>
     </td>
   </tr>
@@ -205,19 +165,11 @@ npm pack
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/create-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/create-light.png">
-        <img src="docs/screenshots/v07/create-light.png" alt="五源创建技能页面">
-      </picture>
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/create-light.png" alt="五源创建技能页面">
       <br><sub><b>五源创建技能</b>：从文档、对话、任务或 GitHub 仓库提炼可复用草稿</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/evaluation-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/evaluation-light.png">
-        <img src="docs/screenshots/v07/evaluation-light.png" alt="静态安全扫描与五维质量评估">
-      </picture>
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/evaluation-light.png" alt="静态安全扫描与五维质量评估">
       <br><sub><b>安全扫描与五维评估</b>：支持定位高风险代码行并输出五维质量报告</sub>
     </td>
   </tr>
@@ -231,19 +183,11 @@ npm pack
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/usage-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/usage-light.png">
-        <img src="docs/screenshots/v07/usage-light.png" alt="30 天使用情况看板">
-      </picture>
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/usage-light.png" alt="30 天使用情况看板">
       <br><sub><b>使用情况看板</b>：洞察高频技能与长期闲置技能</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/v07/settings-dark.png">
-        <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/v07/settings-light.png">
-        <img src="docs/screenshots/v07/settings-light.png" alt="向量模型与极简设置页">
-      </picture>
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/settings-light.png" alt="向量模型与极简设置页">
       <br><sub><b>极简设置页</b>：向量模型主卡开箱可配，高级选项按需展开</sub>
     </td>
   </tr>
@@ -255,11 +199,11 @@ npm pack
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/screenshots/v07/library-light.png" alt="浅色主题界面">
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/library-light.png" alt="浅色主题界面">
       <br><sub>浅色主题</sub>
     </td>
     <td width="50%" align="center">
-      <img src="docs/screenshots/v07/library-dark.png" alt="深青翠暗色主题界面">
+      <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/screenshots/v07/library-dark.png" alt="深青翠暗色主题界面">
       <br><sub>同源深青翠暗色主题</sub>
     </td>
   </tr>
@@ -323,8 +267,8 @@ npm test
 
 ## 致谢与许可
 
-- 上游项目：[zjunlp/SkillNet](https://github.com/zjunlp/SkillNet)，工作台前端来源版本记录于 [UPSTREAM.json](client/upstream/UPSTREAM.json)。
-- 本项目基于 [MIT License](LICENSE) 开源，第三方声明见 [NOTICE](NOTICE)。
+- 上游项目：[zjunlp/SkillNet](https://github.com/zjunlp/SkillNet)，工作台前端来源版本记录于 [UPSTREAM.json](https://github.com/TengJiao33/skillnet-dsh/blob/main/client/upstream/UPSTREAM.json)。
+- 本项目基于 [MIT License](https://github.com/TengJiao33/skillnet-dsh/blob/main/LICENSE) 开源，第三方声明见 [NOTICE](https://github.com/TengJiao33/skillnet-dsh/blob/main/NOTICE)。
 
 ---
 ---
@@ -335,9 +279,9 @@ npm test
 
 <p>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/skillnet-logo-dark.png">
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/skillnet-logo-light.png">
-    <img src="docs/assets/skillnet-logo-light.png" alt="SkillNet" width="240">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/assets/skillnet-logo-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/assets/skillnet-logo-light.png">
+    <img src="https://raw.githubusercontent.com/TengJiao33/skillnet-dsh/main/docs/assets/skillnet-logo-light.png" alt="SkillNet" width="240">
   </picture>
 </p>
 
@@ -488,8 +432,8 @@ npm test
 
 ### Acknowledgements & License
 
-- Upstream project: [zjunlp/SkillNet](https://github.com/zjunlp/SkillNet). The synced workbench revision is tracked in [UPSTREAM.json](client/upstream/UPSTREAM.json).
-- Licensed under the [MIT License](LICENSE). See [NOTICE](NOTICE) for third-party notices.
+- Upstream project: [zjunlp/SkillNet](https://github.com/zjunlp/SkillNet). The synced workbench revision is tracked in [UPSTREAM.json](https://github.com/TengJiao33/skillnet-dsh/blob/main/client/upstream/UPSTREAM.json).
+- Licensed under the [MIT License](https://github.com/TengJiao33/skillnet-dsh/blob/main/LICENSE). See [NOTICE](https://github.com/TengJiao33/skillnet-dsh/blob/main/NOTICE) for third-party notices.
 
 <div align="center">
   <br>
